@@ -9,6 +9,7 @@ import pinoHttp from "pino-http";
 import { registerRoutes } from "./routes";
 import { deleteExpiredCodes } from "./lib/auth-codes";
 import { logger } from "./lib/logger";
+import { assertSecretsConfigured } from "./lib/secrets";
 import {
   PRIVACY_HTML,
   TERMS_HTML,
@@ -25,6 +26,11 @@ import {
 } from "./lib/landing-content";
 import * as fs from "fs";
 import * as path from "path";
+
+// Top level and synchronous on purpose: thrown inside the async startup below it
+// would be an unhandled rejection, which Sentry only logs, leaving a process
+// that never listens. Here the process exits before it starts serving.
+assertSecretsConfigured();
 
 const app = express();
 const log = logger;

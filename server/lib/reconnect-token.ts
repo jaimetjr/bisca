@@ -1,13 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { readSecret } from './secrets';
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour — covers full match + reconnect grace
 
 function getSecret(): string {
-  const secret = process.env.RECONNECT_TOKEN_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error('RECONNECT_TOKEN_SECRET must be set to a value of at least 16 characters');
-  }
-  return secret;
+  return readSecret('RECONNECT_TOKEN_SECRET', process.env.RECONNECT_TOKEN_SECRET);
 }
 
 function sign(payload: string): string {

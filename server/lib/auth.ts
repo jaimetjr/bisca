@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
+import { readSecret } from './secrets';
 
 // Self-hosted auth primitives: password hashing + signed session tokens.
 // Replaces Clerk. Tokens are HS256 JWTs whose subject is the user id.
@@ -11,11 +12,7 @@ let cachedSecret: Uint8Array | null = null;
 
 function getSecret(): Uint8Array {
   if (cachedSecret) return cachedSecret;
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error('JWT_SECRET must be set to a random string of at least 16 characters');
-  }
-  cachedSecret = new TextEncoder().encode(secret);
+  cachedSecret = new TextEncoder().encode(readSecret('JWT_SECRET', process.env.JWT_SECRET));
   return cachedSecret;
 }
 
