@@ -297,8 +297,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return;
         }
         const normalizedEmail = email.trim().toLowerCase();
+        // Runs before the account lookup, so the 429 is the same whether or not
+        // the email exists and reveals nothing.
         if (!codeRequestLimiter.take(`reset:${normalizedEmail}`)) {
-          genericOk();
+          res.status(429).json(TOO_MANY);
           return;
         }
         const [user] = await db.select({ id: users.id }).from(users)
