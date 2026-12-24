@@ -254,6 +254,21 @@ describe('POST /api/auth/request-password-reset', () => {
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
   });
+
+  // Checked before the account lookup, so a 429 says nothing about whether the
+  // email has an account (the DB mock returns none here).
+  it('says so once the limit is hit, even for an unknown email', async () => {
+    const ask = (email: string) =>
+      request(server).post('/api/auth/request-password-reset').send({ email });
+    for (let i = 0; i < 5; i++) {
+      expect((await ask('limited@example.com')).status).toBe(200);
+    }
+    const res = await ask('Limited@Example.com');
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('too_many_requests');
+    // Another email keeps its own budget.
+    expect((await ask('other@example.com')).status).toBe(200);
+  });
 });
 
 describe('POST /api/auth/reset-password', () => {
