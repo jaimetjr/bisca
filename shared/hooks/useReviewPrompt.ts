@@ -20,6 +20,11 @@ async function readState(): Promise<ReviewState> {
   }
 }
 
+/** Real games finished on this device (practice excluded). 0 when unreadable. */
+export async function readGamesCompleted(): Promise<number> {
+  return (await readState()).gamesCompleted;
+}
+
 async function writeState(state: ReviewState): Promise<void> {
   try {
     await AsyncStorage.setItem(REVIEW_KEY, JSON.stringify(state));
