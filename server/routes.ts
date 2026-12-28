@@ -7,6 +7,7 @@ import { handleWebSocket, getPublicRooms } from './game-rooms';
 import { startHeartbeat } from './connections/heartbeat';
 import { db } from './db';
 import { gameHistory, users, userAchievements, userQuestProgress, authCodes } from '../shared/lib/schema';
+import { readGameDetails } from '../shared/lib/brisca/game-label';
 import { eq, desc, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, signAuthToken, verifyAuthToken } from './lib/auth';
 import { issueCode, verifyCode } from './lib/auth-codes';
@@ -43,6 +44,8 @@ const codeRequestLimiter = createKeyedRateLimiter({ capacity: 5, refillPerMs: 5 
 const loginIpLimiter = createKeyedRateLimiter({ capacity: 20, refillPerMs: 20 / (15 * 60_000) });    // per IP
 const loginEmailLimiter = createKeyedRateLimiter({ capacity: 8, refillPerMs: 8 / (15 * 60_000) });   // per account
 const registerIpLimiter = createKeyedRateLimiter({ capacity: 10, refillPerMs: 10 / (15 * 60_000) }); // per IP
+
+const resetIpLimiter = createKeyedRateLimiter({ capacity: 10, refillPerMs: 10 / (15 * 60_000) });    // per IP
 
 // Change-password and delete-account both re-verify the current password;
 // without a cap a stolen JWT lets an attacker brute-force it with unlimited
@@ -287,33 +290,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
 
     app.post("/api/auth/request-password-reset", async (req: Request, res: Response) => {
-      // Generic 200 regardless of outcome so the endpoint can't be used to
-      // enumerate which emails have accounts.
-      const genericOk = () => res.json({ ok: true });
+      // Says when no account uses the email. Registration already reveals that
+      // (`email_exists`), so staying silent here hid nothing and left people
+      // waiting for a code that was never sent. The per-IP limit is what makes
+      // testing a list of emails slow.
       try {
+        if (!resetIpLimiter.take(clientIp(req))) {
+          res.status(429).json(TOO_MANY);
+          return;
+        }
         const { email } = req.body ?? {};
         if (typeof email !== 'string' || !EMAIL_RE.test(email)) {
           res.status(400).json({ error: 'A valid email is required', code: 'invalid_email' });
           return;
         }
         const normalizedEmail = email.trim().toLowerCase();
-        // Runs before the account lookup, so the 429 is the same whether or not
-        // the email exists and reveals nothing.
         if (!codeRequestLimiter.take(`reset:${normalizedEmail}`)) {
           res.status(429).json(TOO_MANY);
           return;
         }
         const [user] = await db.select({ id: users.id }).from(users)
           .where(eq(users.email, normalizedEmail)).limit(1);
-        if (user) {
-          const code = await issueCode(user.id, 'password_reset');
-          await sendPasswordResetCode(normalizedEmail, code);
+        if (!user) {
+          res.status(404).json({ error: 'No account uses this email', code: 'user_not_found' });
+          return;
         }
-        genericOk();
+        const code = await issueCode(user.id, 'password_reset');
+        await sendPasswordResetCode(normalizedEmail, code);
+        res.json({ ok: true });
       } catch (err) {
         log.error({ err }, 'request password reset failed');
-        // Still return generic success to avoid leaking state.
-        res.json({ ok: true });
+        res.status(500).json({ error: 'Failed to send the code', code: 'server_error' });
       }
     });
 
@@ -522,6 +529,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           score,
           opponentScore,
           mode,
+          ...readGameDetails(req.body),
         });
         // Quest progress runs alongside achievements; failures don't fail the
         // game-history write, but we log them so they don't go silent.

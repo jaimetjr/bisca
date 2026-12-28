@@ -15,11 +15,14 @@
 export const CARD_ASPECT = 1016 / 620;
 
 /**
- * Line box of `coachBannerText`, in dp. Set explicitly in the stylesheet too:
- * left to the font it is whatever the platform decides, and this constant would
- * be guessing at it.
+ * Text size and line box of the coach banner, in dp. GameScreen sets both on the
+ * text: left to the font, the line box is whatever the platform decides, and the
+ * reserved height would be a guess.
  */
-export const COACH_BANNER_LINE_HEIGHT = 17;
+const COACH_BANNER_TEXT = { fontSize: 13, lineHeight: 17 };
+
+/** The same two lines, small enough for the shorter box of a small phone. */
+const COACH_BANNER_TEXT_TIGHT = { fontSize: 12, lineHeight: 15 };
 
 /** Gap between the coach banner and the opponents' row. */
 export const COACH_BANNER_MARGIN = 8;
@@ -29,16 +32,14 @@ const COACH_BANNER_PADDING = 8;
 const COACH_BANNER_BORDER = 1;
 
 /**
- * Lines the coach banner holds when the screen can afford them.
+ * Lines the coach banner holds, on every screen.
  *
- * One line was the old reservation and it does not fit the text: the longest
- * coach and review strings run to ~103 characters, which is two lines on any
- * phone, and 11 of the 17 Portuguese ones are cut mid-sentence by a one-line
- * clamp. GameScreen clamps the message to whatever this resolves to, so the box
- * can never outgrow its reservation — the alternative is a table that resizes
- * under the player's hands depending on which lesson came up.
+ * The longest coach and review strings run to ~103 characters, and most of the
+ * Portuguese ones are cut mid-sentence by a one-line clamp. GameScreen clamps the
+ * message to this, so the box can never outgrow its reservation — the alternative
+ * is a table that resizes under the player's hands depending on the lesson.
  */
-const COACH_BANNER_MAX_LINES = 2;
+const COACH_BANNER_LINES = 2;
 
 /**
  * Fixed vertical costs of the game screen, in dp. Measured from the rendered DOM
@@ -349,6 +350,8 @@ export interface CoachBannerBox {
   height: number;
   /** `numberOfLines` for the message, so it cannot outgrow `height`. */
   lines: number;
+  fontSize: number;
+  lineHeight: number;
   /** Height it costs the column: the box plus its margin. */
   reserved: number;
 }
@@ -356,17 +359,17 @@ export interface CoachBannerBox {
 /**
  * Coach banner the screen can afford.
  *
- * Two lines everywhere there is room, one where there is not. A 360x568 phone —
+ * Full size where there is room, tight where there is not. A 360x568 phone —
  * 5", three-button nav bar — does not have 60dp to give: with the table at its
  * 180dp floor and the hand at its 84dp one, the column comes out over the screen
- * and something has to be short. A clipped second line of coaching is the
- * cheapest thing on that list.
+ * and something has to be short. There the box keeps the height of a single
+ * full-size line, and two smaller lines fit inside it by giving up its padding.
  */
 function coachBannerFor(height: number): CoachBannerBox {
-  const box = (lines: number) => ({
-    height: lines * COACH_BANNER_LINE_HEIGHT + 2 * COACH_BANNER_PADDING + 2 * COACH_BANNER_BORDER,
-    lines,
-  });
+  const box = (heightInLines: number, text: { fontSize: number; lineHeight: number }) => {
+    const h = heightInLines * COACH_BANNER_TEXT.lineHeight + 2 * COACH_BANNER_PADDING + 2 * COACH_BANNER_BORDER;
+    return { height: h, lines: COACH_BANNER_LINES, ...text, reserved: h + COACH_BANNER_MARGIN };
+  };
   // Everything else at its floor: the fixed chrome, the table's minimum, and
   // the smallest hand card with the opponents' row that scales off it.
   const floor =
@@ -374,14 +377,8 @@ function coachBannerFor(height: number): CoachBannerBox {
     CHROME.handLabel + CHROME.handPadding + CHROME.tableMin +
     MIN_HAND_CARD * (1 + SMALL_RATIO) * CARD_ASPECT;
 
-  for (let lines = COACH_BANNER_MAX_LINES; lines > 1; lines--) {
-    const b = box(lines);
-    if (floor + b.height + COACH_BANNER_MARGIN <= height) {
-      return { ...b, reserved: b.height + COACH_BANNER_MARGIN };
-    }
-  }
-  const b = box(1);
-  return { ...b, reserved: b.height + COACH_BANNER_MARGIN };
+  const roomy = box(COACH_BANNER_LINES, COACH_BANNER_TEXT);
+  return floor + roomy.reserved <= height ? roomy : box(1, COACH_BANNER_TEXT_TIGHT);
 }
 
 export interface CardBox {

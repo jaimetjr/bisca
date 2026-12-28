@@ -64,3 +64,16 @@ describe('tutorial translations', () => {
     }
   });
 });
+
+describe('first launch and guest translations', () => {
+  it('translates the first-launch question in every locale', () => {
+    const keys = ['firstRun.title', 'firstRun.yes', 'firstRun.yesDesc', 'firstRun.no', 'guest.accountNeeded'];
+    for (const key of keys) expect(translations.en[key], `en is missing ${key}`).toBeTruthy();
+    for (const locale of NON_ENGLISH_LOCALES) {
+      for (const key of keys) {
+        expect(translations[locale][key], `${locale} is missing ${key}`).toBeTruthy();
+        expect(translations[locale][key], `${locale} ${key} is identical to English`).not.toBe(translations.en[key]);
+      }
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,10 +10,9 @@ import { t } from '@/shared/i18n';
 import { PLAYER_NAME_MAX_LENGTH } from '@/shared/constants/game';
 import { useSettings } from '@/shared/hooks/useSettings';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import { useProfileName } from '@shared/hooks/useProfileName';
-import { resolvePlayerName } from '@shared/lib/player-name';
+import { isNameMissing, resolvePlayerName } from '@shared/lib/player-name';
 
 type OnlineMode = 'create' | 'browse' | 'join';
 
@@ -31,10 +30,8 @@ export default function SetupScreen() {
   const contentPadding = useContentPadding(24);
   const isOnline = mode === 'online';
 
-  const { isSignedIn } = useAuth();
-  const { isGuest } = useGuestMode();
+  const { isSignedIn: isLoggedIn } = useAuth();
   useLanguage();
-  const isLoggedIn = !!isSignedIn && !isGuest;
 
   const { settings } = useSettings();
   const [playerCount, setPlayerCount] = useState(2);
@@ -62,8 +59,19 @@ export default function SetupScreen() {
   // early would run the game as "Player".
   const startDisabled = nameIsPending || (isOnline && onlineMode === 'join' && roomCode.length < 4);
 
+  const nameInputRef = useRef<TextInput>(null);
+  const [showNameError, setShowNameError] = useState(false);
+
+  /** False, and points at the field, when a guest has not typed a name yet. */
+  const requireName = () => {
+    if (!isNameMissing({ isLoggedIn, typedName: playerName })) return true;
+    setShowNameError(true);
+    nameInputRef.current?.focus();
+    return false;
+  };
+
   const handleStart = () => {
-    if (startDisabled) return;
+    if (startDisabled || !requireName()) return;
     if (isOnline) {
       if (onlineMode === 'create') {
         router.push({
@@ -86,6 +94,7 @@ export default function SetupScreen() {
 
   const handleTabPress = (m: OnlineMode) => {
     if (m === 'browse') {
+      if (!requireName()) return;
       router.push({ pathname: '/lobby-browser', params: { playerName: resolvedName } });
     } else {
       setOnlineMode(m);
@@ -142,14 +151,18 @@ export default function SetupScreen() {
           <View style={styles.section}>
             <Text style={styles.label}>{t('setup.yourName')}</Text>
             <TextInput
-              style={styles.input}
+              ref={nameInputRef}
+              style={[styles.input, showNameError && styles.inputError]}
               value={playerName}
-              onChangeText={setPlayerName}
+              onChangeText={(txt) => { setPlayerName(txt); setShowNameError(false); }}
               placeholder={t('setup.enterName')}
               placeholderTextColor={Colors.textSecondary}
               maxLength={PLAYER_NAME_MAX_LENGTH}
               testID="name-input"
             />
+            {showNameError && (
+              <Text style={styles.nameError} testID="name-error">{t('setup.enterName')}</Text>
+            )}
           </View>
         )}
 
@@ -368,6 +381,15 @@ const styles = StyleSheet.create({
     color: Colors.white,
     borderWidth: 1,
     borderColor: Colors.whiteAlpha,
+  },
+  inputError: {
+    borderColor: Colors.dangerText,
+  },
+  nameError: {
+    color: Colors.dangerText,
+    fontSize: 13,
+    fontFamily: 'Inter_500Medium',
+    marginTop: 6,
   },
   nameDisplay: {
     flexDirection: 'row',

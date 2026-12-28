@@ -11,7 +11,9 @@ import { useContentPadding } from '@shared/hooks/useContentPadding';
 import { t } from '@/shared/i18n';
 import { getApiUrl } from '@/shared/query-client';
 import { useLanguage } from '@shared/hooks/useLanguage';
+import GuestNotice from '@/components/GuestNotice';
 import type { GameHistory } from '@/shared/lib/schema';
+import { gameKind } from '@/shared/lib/brisca/game-label';
 
 interface StatsData {
   wins: number;
@@ -25,11 +27,12 @@ export default function StatsScreen() {
   const topPadding = Platform.OS === 'web' ? 67 : insets.top;
   const bottomPadding = Platform.OS === 'web' ? 34 : insets.bottom;
   const contentPadding = useContentPadding(24);
-  const { getToken } = useAuth();
+  const { getToken, isLoaded: authLoaded, isSignedIn } = useAuth();
   useLanguage();
 
   const { data, isLoading, error } = useQuery<StatsData>({
     queryKey: ['stats'],
+    enabled: isSignedIn,
     queryFn: async () => {
       const token = await getToken();
       const baseUrl = getApiUrl();
@@ -55,20 +58,22 @@ export default function StatsScreen() {
         <Text style={styles.title}>{t('stats.title')}</Text>
       </View>
 
+      {authLoaded && !isSignedIn && <GuestNotice />}
+
       {isLoading && (
         <View style={styles.centerContent}>
           <ActivityIndicator size="large" color={Colors.gold} />
         </View>
       )}
 
-      {error && (
+      {isSignedIn && error && (
         <View style={styles.centerContent}>
           <MaterialCommunityIcons name="alert-circle" size={48} color={Colors.dangerText} />
           <Text style={styles.errorText}>{String(error)}</Text>
         </View>
       )}
 
-      {data && (
+      {isSignedIn && data && (
         <ScrollView showsVerticalScrollIndicator={false}>
           {/* Summary row */}
           <View style={styles.summaryRow}>
@@ -102,7 +107,11 @@ export default function StatsScreen() {
                 <View style={styles.gameInfo}>
                   <Text style={styles.gameScore}>{game.score} – {game.opponentScore}</Text>
                   <Text style={styles.gameMeta}>
-                    {game.mode === 'ai' && game.aiDifficulty ? `AI · ${game.aiDifficulty}` : 'Online'}
+                    {[
+                      gameKind(game.playerCount),
+                      game.mode === 'ai' ? t('stats.vsAI') : 'Online',
+                      game.aiDifficulty && t(`setup.difficulty.${game.aiDifficulty}`),
+                    ].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 <Text style={styles.gameDate}>

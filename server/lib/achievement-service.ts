@@ -5,8 +5,9 @@ import {
   evaluateAchievements,
   type EvaluatedGame,
 } from '../../shared/lib/achievements/evaluator';
+import type { GameDetails } from '../../shared/lib/brisca/game-label';
 
-export interface RecordGameInput extends EvaluatedGame {
+export interface RecordGameInput extends EvaluatedGame, GameDetails {
   userId: string;
 }
 
@@ -18,7 +19,7 @@ export interface RecordGameInput extends EvaluatedGame {
  * achievements directly.
  */
 export async function recordGameAndEvaluate(input: RecordGameInput): Promise<string[]> {
-  const { userId, result, score, opponentScore, mode } = input;
+  const { userId, result, score, opponentScore, mode, playerCount, aiDifficulty } = input;
 
   // Pull the last 4 games BEFORE inserting the current one — these become the
   // "previous games" context for streak-style achievements.
@@ -40,6 +41,8 @@ export async function recordGameAndEvaluate(input: RecordGameInput): Promise<str
     score,
     opponentScore,
     mode,
+    playerCount,
+    aiDifficulty,
   });
 
   const newlyUnlocked = evaluateAchievements({

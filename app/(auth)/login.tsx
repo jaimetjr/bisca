@@ -6,7 +6,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Colors from '@/shared/constants/colors';
 import { useContentPadding } from '@shared/hooks/useContentPadding';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
+import { leaveAuth } from '@shared/lib/leave-auth';
 import { isOldEnoughToRegister, dobToISO, formatLocaleDate, getLocaleDatePlaceholder } from '@shared/lib/date';
 import { MIN_SIGNUP_AGE } from '@shared/constants/policy';
 import { t } from '@/shared/i18n';
@@ -18,7 +18,6 @@ import { PRIVACY_URL, TERMS_URL } from '@shared/lib/legal-urls';
 export default function LoginScreen() {
   const contentPadding = useContentPadding(28);
   const { signIn, signUp } = useAuth();
-  const { enableGuestMode } = useGuestMode();
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   useLanguage(); // subscribe to language changes so t() output updates
@@ -80,11 +79,6 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleGuestMode = async () => {
-    await enableGuestMode();
-    // AuthGuard detects isGuest=true and navigates to home
   };
 
   return (
@@ -177,8 +171,7 @@ export default function LoginScreen() {
       </Pressable>
 
       {/* The only place a new user meets these before handing over an email,
-          a real name and a date of birth. The Settings links are no help here:
-          nobody reaches Settings before registering. */}
+          a real name and a date of birth. */}
       {isRegistering && (
         <Text style={styles.consentText}>
           {t('auth.consentNotice')}{' '}
@@ -221,8 +214,9 @@ export default function LoginScreen() {
 
       <Pressable
         style={({ pressed }) => [styles.guestBtn, pressed && { opacity: 0.75 }]}
-        onPress={handleGuestMode}
+        onPress={() => void leaveAuth()}
         disabled={loading}
+        testID="continue-as-guest"
       >
         <MaterialCommunityIcons name="account-outline" size={18} color={Colors.textSecondary} />
         <Text style={styles.guestBtnText}>{t('auth.continueAsGuest')}</Text>

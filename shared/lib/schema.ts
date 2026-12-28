@@ -57,6 +57,7 @@ export const gameHistory = pgTable("game_history", {
   opponentScore: integer("opponent_score").notNull(),
   mode: text("mode").notNull(), // 'ai' | 'online'
   aiDifficulty: text("ai_difficulty"), // only for ai mode
+  playerCount: integer("player_count"), // 2 = 1v1, 4 = 2v2; null for games from app 1.4.1 and older
   playedAt: timestamp("played_at", { withTimezone: true }).defaultNow(),
 });
 

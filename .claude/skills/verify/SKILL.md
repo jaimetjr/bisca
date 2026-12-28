@@ -26,20 +26,18 @@ description: How to build, launch, and drive this Expo/React Native Brisca app f
 - No Playwright browsers are downloaded; use system Edge: `chromium.launch({ channel: 'msedge', headless: true })`. Playwright 1.58 is in node_modules (require it by absolute path from scripts outside the repo).
 - RN-web maps `testID` → `data-testid`.
 - Fresh context = empty localStorage = first-launch state (AsyncStorage is localStorage on web).
-- AuthGuard redirects fresh sessions to /login. Enter via the guest button — it has NO testID; match text with `/Continue as Guest|Continuar como Convidado/` (device locale on this machine is pt-BR, so the whole app renders Portuguese by default).
+- No login wall. A fresh session opens on the first-launch question: `first-run-yes` (1v1 game), `first-run-no` (practice), `first-run-sign-in`. Device locale on this machine is pt-BR, so the whole app renders Portuguese by default.
 - Force a language: `localStorage.setItem('@bisca:settings', JSON.stringify({ aiDifficulty: 'medium', gameSpeed: 'normal', language: 'es' }))` then reload.
 - Useful testIDs: `play-ai-btn`, `play-online-btn`, `settings-btn`, `how-to-play-btn`, `tutorial-modal`, `tutorial-skip-btn`, `tutorial-back-btn`, `tutorial-next-btn`, `tutorial-done-btn`.
-- Tutorial seen-flag: localStorage key `@bisca:tutorial_seen` (set to 'true' after any dismiss).
+- First-launch question done: localStorage key `@bisca:tutorial_seen` = 'true'.
 - Modals use `animationType="fade"` — screenshot right after `waitFor(visible)` catches a half-transparent frame; wait ~400ms first.
 
-## Bypassing auth (better than clicking the guest button)
+## Skipping the first-launch question
 
-The guest button has no testID and its label changes per locale. Seed the app's own keys
-instead — AsyncStorage is localStorage on web, keys stored verbatim:
+Seed the app's own keys — AsyncStorage is localStorage on web, keys stored verbatim:
 
 ```js
-localStorage.setItem('guest_mode', 'true');            // AuthGuard lets you through
-localStorage.setItem('@bisca:tutorial_seen', 'true');  // suppress the auto tutorial
+localStorage.setItem('@bisca:tutorial_seen', 'true');  // straight to the menu
 localStorage.setItem('@bisca:settings', JSON.stringify({
   aiDifficulty: 'medium', gameSpeed: 'normal', language: 'it', cardBack: 'verde' }));
 ```
@@ -54,6 +52,6 @@ in a guest-only session — `scripts/capture-store-screenshots.mjs` deliberately
 
 ## Flows worth driving
 
-- First launch → login → guest → home (tutorial auto-shows once; reload must not re-show).
+- First launch → question → game or practice (reload must not ask again).
 - Replay tutorial via the rules card (`how-to-play-btn`) on home.
 - Offline AI game: home → Play vs AI → setup → game (AI plays on 600–1000ms timers).

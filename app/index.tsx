@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import { View, Text, Pressable, ScrollView, StyleSheet, Platform, useWindowDimensions } from "react-native";
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,8 +9,8 @@ import Colors from "@/shared/constants/colors";
 import { useContentPadding } from "@shared/hooks/useContentPadding";
 import { t } from '@/shared/i18n';
 import TutorialModal from '@/components/Tutorial';
+import FirstRunQuestion from '@/components/FirstRunQuestion';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import { useEntitlement } from '@shared/hooks/useEntitlement';
 import { useRewards } from '@shared/hooks/useRewards';
@@ -18,7 +18,7 @@ import { useRewardedAd } from '@shared/hooks/useRewardedAd';
 import { useAdsReady } from '@shared/hooks/useAdsReady';
 import { useTutorial } from '@shared/hooks/useTutorial';
 import { reportAdLoadError, reportAdGiveUp } from '@shared/lib/ad-monitoring';
-import { setPendingAuthMode } from '@shared/lib/auth-nav-intent';
+import { DEFAULT_SETTINGS } from '@shared/lib/settings';
 
 /** Cap for the inline adaptive banner: tall enough for Google's larger creatives, short enough to keep the menu in view. */
 const BANNER_MAX_HEIGHT = 100;
@@ -60,7 +60,6 @@ export default function HomeScreen() {
     // screen scrolls if the result does not fit.
     const air = useCallback((n: number) => Math.round(n * scale), [scale]);
     const styles = useMemo(() => makeStyles(air), [air]);
-    const { isGuest, isLoaded: guestLoaded, disableGuestMode } = useGuestMode();
     const { isPremium } = useEntitlement();
     const rewards = useRewards();
     const { isLoaded: rewardedLoaded, showAd: showRewardedAd } = useRewardedAd({
@@ -70,32 +69,23 @@ export default function HomeScreen() {
     const adsReady = useAdsReady();
     useLanguage(); // subscribe to language changes so t() output updates
 
-    const { seen, isLoaded: tutorialLoaded, markSeen } = useTutorial();
+    const { seen, isLoaded: firstRunLoaded, markSeen } = useTutorial();
     const { isLoaded: authLoaded, isSignedIn } = useAuth();
+    const isGuest = authLoaded && !isSignedIn;
     const [tutorialVisible, setTutorialVisible] = useState(false);
-    const autoShownRef = useRef(false);
-    useEffect(() => {
-        if (autoShownRef.current) return;
-        if (tutorialLoaded && authLoaded && guestLoaded && (isSignedIn || isGuest) && !seen) {
-            autoShownRef.current = true;
-            setTutorialVisible(true);
-        }
-    }, [tutorialLoaded, authLoaded, guestLoaded, isSignedIn, isGuest, seen]);
-    const closeTutorial = () => {
-        setTutorialVisible(false);
-        if (!seen) void markSeen();
-    };
 
-    const handleCreateAccount = async () => {
-        setPendingAuthMode('signup');
-        await disableGuestMode();
-        // AuthGuard detects isGuest=false outside the auth group and
-        // navigates to login, consuming the pending mode set above.
-    };
+    const openLogin = (mode: 'signin' | 'signup') =>
+        router.push({ pathname: '/(auth)/login', params: { mode } });
 
-    const handleSignIn = async () => {
-        setPendingAuthMode('signin');
-        await disableGuestMode();
+    const startPractice = () =>
+        router.push({ pathname: '/game', params: { mode: 'ai', practice: '1', difficulty: 'easy', playerCount: '2', playerName: t('setup.defaultName') } });
+
+    const startFirstGame = () =>
+        router.push({ pathname: '/game', params: { mode: 'ai', difficulty: DEFAULT_SETTINGS.aiDifficulty, playerCount: '2', playerName: t('setup.defaultName') } });
+
+    const answerFirstRun = (next: () => void) => {
+        next();
+        void markSeen();
     };
 
     const canEarnReward = rewards.canEarnMore();
@@ -115,6 +105,20 @@ export default function HomeScreen() {
             ? t('rewards.unavailable')
             : rewardedDesc;
     const handleRewardedPress = () => { void showRewardedAd(); };
+
+    // Hold the screen until we know which one to show, so a new player never
+    // sees the menu flash before the question.
+    if (!firstRunLoaded) return <View style={styles.root} />;
+
+    if (!seen) {
+        return (
+            <FirstRunQuestion
+                onKnowsGame={() => answerFirstRun(startFirstGame)}
+                onNewToGame={() => answerFirstRun(startPractice)}
+                onSignIn={() => answerFirstRun(() => openLogin('signin'))}
+            />
+        );
+    }
 
     return (
         <View style={styles.root}>
@@ -143,11 +147,11 @@ export default function HomeScreen() {
                             <Text style={styles.guestBannerText}>{t('home.guestBanner')}</Text>
                         </View>
                         <View style={styles.guestBannerActions}>
-                            <Pressable onPress={handleSignIn} hitSlop={8}>
+                            <Pressable onPress={() => openLogin('signin')} testID="home-sign-in" hitSlop={8}>
                                 <Text style={styles.guestBannerCta}>{t('auth.signIn')}</Text>
                             </Pressable>
                             <Text style={styles.guestBannerDivider}>·</Text>
-                            <Pressable onPress={handleCreateAccount} hitSlop={8}>
+                            <Pressable onPress={() => openLogin('signup')} testID="home-create-account" hitSlop={8}>
                                 <Text style={styles.guestBannerCta}>{t('auth.createAccount')}</Text>
                             </Pressable>
                         </View>
@@ -214,7 +218,7 @@ export default function HomeScreen() {
 
                 <Pressable
                     style={({ pressed }) => [styles.practiceButton, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
-                    onPress={() => router.push({ pathname: '/game', params: { mode: 'ai', practice: '1', difficulty: 'easy', playerCount: '2', playerName: t('setup.defaultName') } })}
+                    onPress={startPractice}
                     testID="practice-btn"
                 >
                     <View style={styles.practiceIcon}>
@@ -302,7 +306,7 @@ export default function HomeScreen() {
                 </View>
             </ScrollView>
 
-            <TutorialModal visible={tutorialVisible} onClose={closeTutorial} />
+            <TutorialModal visible={tutorialVisible} onClose={() => setTutorialVisible(false)} />
         </View>
     )
 }

@@ -227,7 +227,6 @@ const SHOTS = [
 function seedScript(locale, cardBack = 'verde') {
   return `
     try {
-      localStorage.setItem('guest_mode', 'true');
       localStorage.setItem('@bisca:tutorial_seen', 'true');
       localStorage.setItem('@bisca:settings', JSON.stringify({
         aiDifficulty: 'medium', gameSpeed: 'normal',

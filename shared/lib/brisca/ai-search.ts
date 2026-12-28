@@ -3,6 +3,7 @@ import { AI_SEARCH_CONFIG, EvalWeights, NEUTRAL_WEIGHTS } from '../../constants/
 import { legalCards } from './engine';
 import { chooseHeuristicCard } from './ai-heuristic';
 import { sampleDeal } from './ai-determinize';
+import { respectPartner } from './ai-partner';
 import {
   SimState,
   toSimState,
@@ -287,7 +288,9 @@ export function chooseSearchCard(
   const rng = options.rng ?? Math.random;
   const now = options.nowMs ?? (() => Date.now());
 
-  const candidates = strictFollowSuit ? legalCards(state, playerId) : [...me.hand];
+  const candidates = respectPartner(
+    state, playerId, strictFollowSuit ? legalCards(state, playerId) : [...me.hand],
+  );
   if (candidates.length === 0) return null;
   if (candidates.length === 1) return candidates[0];
 

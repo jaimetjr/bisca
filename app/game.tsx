@@ -26,6 +26,7 @@ import { getApiUrl } from '@/shared/query-client';
 import { t } from '@/shared/i18n';
 import { createGameState, playCard, completeTrick, nextStarter } from '@/shared/lib/brisca/engine';
 import { GameState, Card, AIDifficulty } from '@/shared/lib/types';
+import { resultForPlayer } from '@/shared/lib/brisca/game-result';
 import { chooseAICard } from '@/shared/lib/brisca/ai';
 import { pickOpponents, toPersona } from '@/shared/lib/brisca/opponents';
 import { suggestPlay } from '@/shared/lib/brisca/coach';
@@ -39,7 +40,6 @@ import { loadRoomSession, clearRoomSession, saveRoomSession } from '@/shared/lib
 import { useSocketLiveness } from '@shared/hooks/useSocketLiveness';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEntitlement } from '@shared/hooks/useEntitlement';
 import { useInterstitialAd } from '@shared/hooks/useInterstitialAd';
@@ -47,7 +47,6 @@ import { useReviewPrompt } from '@shared/hooks/useReviewPrompt';
 import { CardMetricsProvider, useComputedCardMetrics } from '@shared/hooks/useCardMetrics';
 import {
   nextTableCorrection,
-  COACH_BANNER_LINE_HEIGHT,
   COACH_BANNER_MARGIN,
 } from '@shared/lib/brisca/card-metrics';
 
@@ -182,8 +181,7 @@ export default function GameScreen() {
   const myIdRef = useRef(myId);
   myIdRef.current = myId;
 
-  const { getToken } = useAuth();
-  const { isGuest } = useGuestMode();
+  const { getToken, isSignedIn } = useAuth();
   const queryClient = useQueryClient();
   const { isPremium } = useEntitlement();
   const { showAd } = useInterstitialAd(isPremium);
@@ -503,16 +501,11 @@ export default function GameScreen() {
   }, [gameState?.phase, isPractice]);
 
   useEffect(() => {
-    if (gameState?.phase !== 'gameOver' || isGuest || isPractice || historySavedRef.current) return;
+    if (gameState?.phase !== 'gameOver' || !isSignedIn || isPractice || historySavedRef.current) return;
     historySavedRef.current = true;
 
-    const humanPlayer = gameState.players.find(p => p.id === myId);
-    if (!humanPlayer) return;
-
-    const opponentScore = Math.max(
-      ...gameState.players.filter(p => p.id !== myId).map(p => p.score)
-    );
-    const result = humanPlayer.score > opponentScore ? 'win' : 'loss';
+    const outcome = resultForPlayer(gameState.players, myId);
+    if (!outcome) return;
 
     (async () => {
       try {
@@ -523,11 +516,12 @@ export default function GameScreen() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
-            result,
-            score: humanPlayer.score,
-            opponentScore,
+            result: outcome.didWin ? 'win' : 'loss',
+            score: outcome.score,
+            opponentScore: outcome.opponentScore,
             mode: isOnline ? 'online' : 'ai',
             aiDifficulty: isOnline ? undefined : difficulty,
+            playerCount: gameState.players.length,
           }),
         });
         queryClient.invalidateQueries({ queryKey: ['stats'] });
@@ -545,13 +539,10 @@ export default function GameScreen() {
     if (gameState?.phase !== 'gameOver' || isPractice || reviewPromptedRef.current) return;
     reviewPromptedRef.current = true;
 
-    const humanPlayer = gameState.players.find(p => p.id === myId);
-    if (!humanPlayer) return;
+    const outcome = resultForPlayer(gameState.players, myId);
+    if (!outcome) return;
 
-    const opponentScore = Math.max(
-      ...gameState.players.filter(p => p.id !== myId).map(p => p.score)
-    );
-    recordGameFinished(humanPlayer.score > opponentScore);
+    recordGameFinished(outcome.didWin);
   }, [gameState?.phase]);
 
   useEffect(() => {
@@ -740,10 +731,22 @@ export default function GameScreen() {
                 size={16}
                 color={COACH_TONE[coachMessage.tone].color}
               />
-              {/* Clamped to the lines the box was built for. The longest
-                  strings wrap to three on a narrow phone, and a banner that
-                  grows is a table that shrinks under the player mid-lesson. */}
-              <Text style={styles.coachBannerText} numberOfLines={cardMetrics.coachBanner.lines}>
+              {/* Clamped to the lines the box was built for: a banner that
+                  grows is a table that shrinks under the player mid-lesson.
+                  The few strings that would need a third line shrink instead
+                  of ending in an ellipsis. */}
+              <Text
+                style={[
+                  styles.coachBannerText,
+                  {
+                    fontSize: cardMetrics.coachBanner.fontSize,
+                    lineHeight: cardMetrics.coachBanner.lineHeight,
+                  },
+                ]}
+                numberOfLines={cardMetrics.coachBanner.lines}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
                 {t(coachMessage.key, coachMessage.params as Record<string, string | number>)}
               </Text>
             </>
@@ -992,11 +995,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   coachBannerText: {
+    // fontSize and lineHeight are set inline from `cardMetrics.coachBanner`.
     color: Colors.white,
-    fontSize: 13,
-    // Explicit so the reserved height is arithmetic and not a guess at what the
-    // platform does with Inter at 13px.
-    lineHeight: COACH_BANNER_LINE_HEIGHT,
     fontFamily: 'Inter_500Medium',
     flex: 1,
   },
