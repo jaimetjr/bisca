@@ -78,7 +78,8 @@ export interface AuthUser {
   id: string;
 }
 
-export type AuthResult = { ok: true } | { ok: false; error: string };
+/** `code` is the server's stable error code, when it sent one. */
+export type AuthResult = { ok: true } | { ok: false; error: string; code?: string };
 
 interface AuthContextType {
   isLoaded: boolean;
@@ -116,7 +117,7 @@ async function authFetch(
   path: string,
   body: unknown,
   bearer?: string | null,
-): Promise<{ ok: true; data: any } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: any } | { ok: false; error: string; code?: string }> {
   try {
     const res = await fetch(`${getApiUrl()}api/auth/${path}`, {
       method: 'POST',
@@ -127,7 +128,7 @@ async function authFetch(
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: friendlyApiError(data) };
+    if (!res.ok) return { ok: false, error: friendlyApiError(data), code: data?.code };
     return { ok: true, data };
   } catch {
     return { ok: false, error: t('auth.errNetwork') };

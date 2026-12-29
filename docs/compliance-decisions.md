@@ -6,7 +6,7 @@ This file exists so a later reader can tell a decision from an oversight. If you
 find a gap that is listed here, it is known. If you find one that is not, it is
 probably real.
 
-Last reviewed: 25 September 2026.
+Last reviewed: 28 December 2026.
 
 ---
 
@@ -83,6 +83,23 @@ moment it is set. Set it if the sede ever moves to a commercial address.
 
 ---
 
+## Usage tracking is off in the EEA and UK
+
+**Decision:** the app reports a few events under a random install id
+(`docs/tracking.md`), but only outside the EEA and UK.
+
+Storing that id on a phone in the EEA or UK would need consent first, and most
+players are in Brazil, so asking is not worth another pop-up. The check is on the
+phone (`shared/lib/tracking/region.ts`): its region **and** its time zone must
+both be outside, and anything unclear counts as inside. A player in Europe whose
+phone is set to Brazil on both counts would still be tracked. Accepted: catching
+that would mean looking up IP addresses, which is more data, not less.
+
+**Not built:** a switch to turn it off. Brazil's LGPD gives people a right to
+object, today served by the contact email. Add the switch if anyone asks.
+
+---
+
 ## Accessibility is only partly done
 
 The September 2026 compliance pass fixed colour contrast (see `dangerText` /
@@ -107,6 +124,6 @@ does not matter.
 
 | Item | Why |
 |---|---|
-| Cookie banner / cookie policy | The server sets no cookies. No analytics, no third-party scripts on any page. The app stores only the auth token, which is strictly necessary. The equivalent for the app is the AdMob consent form, which is implemented |
+| Cookie banner / cookie policy | The server sets no cookies. No third-party scripts on any page. Opening an invite page adds one to a count and stores nothing in the browser or about the visitor. In the EEA and UK the app stores only what it needs to work; usage tracking is off there (see below). The equivalent for the app is the AdMob consent form, which is implemented |
 | Unsubscribe link | Only transactional email exists (verify, password reset). There is no mailing list to leave |
 | Refund policy | Production builds ship no RevenueCat key, so `PURCHASES_AVAILABLE` is false and the purchase UI is hidden. **Write one before shipping that key** |

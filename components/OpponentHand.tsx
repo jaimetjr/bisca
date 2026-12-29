@@ -67,6 +67,15 @@ export default function OpponentHand({ player, isCurrentTurn, isTeammate, isAway
             <CardSprite faceDown size="small" />
           </View>
         ))}
+        {/* Drawn over the face-down cards, which carry nothing but a count, so
+            it costs the 2v2 row neither height nor width. */}
+        {isTeammate && (
+          <View style={styles.partnerRow} pointerEvents="none">
+            <Text style={styles.partnerLabel} numberOfLines={1} testID="partner-label">
+              {t('game.partner')}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -110,5 +119,23 @@ const styles = StyleSheet.create({
   },
   cards: {
     flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  partnerRow: {
+    position: 'absolute',
+    left: -30,
+    right: -30,
+    bottom: 4,
+    alignItems: 'center',
+  },
+  partnerLabel: {
+    overflow: 'hidden',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    backgroundColor: '#2E7D32',
+    color: Colors.white,
+    fontSize: 11,
+    fontFamily: 'Inter_600SemiBold',
   },
 });

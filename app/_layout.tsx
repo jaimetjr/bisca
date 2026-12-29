@@ -3,7 +3,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { Asset } from 'expo-asset';
-import { View, Platform } from 'react-native';
+import { AppState, View, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import { QueryClientProvider } from '@tanstack/react-query';
 import mobileAds, {
@@ -15,17 +15,17 @@ import * as Sentry from '@sentry/react-native';
 import Colors from '@/shared/constants/colors';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthProvider, useAuth } from '@shared/hooks/useAuth';
-import { GuestModeProvider, useGuestMode } from '@shared/hooks/useGuestMode';
 import { LanguageProvider } from '@shared/hooks/useLanguage';
 import { CardBackProvider } from '@shared/hooks/useCardBack';
 import { queryClient } from '@/shared/query-client';
 import { EntitlementProvider } from '@shared/hooks/useEntitlement';
 import { RewardsProvider } from '@shared/hooks/useRewards';
-import { consumePendingInvite } from '@/shared/lib/pending-invite';
-import { consumePendingAuthMode } from '@/shared/lib/auth-nav-intent';
+import { authRoute } from '@/shared/lib/auth-route';
+import { leaveAuth } from '@/shared/lib/leave-auth';
 import { shouldPreloadFullDeck } from '@/shared/lib/device-memory';
 import { ALL_CARD_ASSETS, CARD_BACK_IMAGES } from '@/components/CardSprite';
 import { resolveAdsReady } from '@/shared/lib/ads-ready';
+import { trackAppOpen } from '@/shared/lib/tracking';
 
 // Crash/error reporting. The DSN is a public identifier (safe to embed) and is
 // only set for EAS preview/production builds via eas.json — `enabled` keeps dev
@@ -141,45 +141,18 @@ if (Platform.OS !== 'web') {
 }
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isLoaded: authLoaded, isSignedIn, emailVerified } = useAuth();
-  const { isGuest, isLoaded: guestLoaded } = useGuestMode();
+  const { isLoaded, isSignedIn, emailVerified } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
-  const segs = segments as string[];
-  const inAuthGroup = segs[0] === '(auth)';
-  const onVerifyScreen = segs[1] === 'verify-email';
+  const target = isLoaded
+    ? authRoute({ isSignedIn, emailVerified, segments: segments as string[] })
+    : 'stay';
 
   useEffect(() => {
-    if (!authLoaded || !guestLoaded) return;
-
-    // Unauthenticated, non-guest user outside auth screens → go to login
-    if (!isSignedIn && !isGuest && !inAuthGroup) {
-      const mode = consumePendingAuthMode();
-      router.replace(mode ? { pathname: '/(auth)/login', params: { mode } } : '/(auth)/login');
-      return;
-    }
-
-    // Hard email-verification gate: signed in but unverified → verify screen,
-    // and block everything else until verified.
-    if (isSignedIn && !emailVerified) {
-      if (!onVerifyScreen) router.replace('/(auth)/verify-email');
-      return;
-    }
-
-    // Verified user or guest still on an auth screen → resume a parked invite
-    // (deep link that got bounced to login — see app/join.tsx) or go home.
-    if ((isSignedIn || isGuest) && inAuthGroup) {
-      void (async () => {
-        const invited = await consumePendingInvite();
-        if (invited) {
-          router.replace({ pathname: '/setup', params: { mode: 'online', roomCode: invited } });
-        } else {
-          router.replace('/');
-        }
-      })();
-    }
-  }, [isSignedIn, emailVerified, authLoaded, guestLoaded, isGuest, inAuthGroup, onVerifyScreen, router]);
+    if (target === 'verify-email') router.replace('/(auth)/verify-email');
+    if (target === 'leave-auth') void leaveAuth();
+  }, [target, router]);
 
   return <>{children}</>;
 }
@@ -205,6 +178,15 @@ function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+
+  // On every return to the front too: Android can keep the app alive for days.
+  useEffect(() => {
+    trackAppOpen();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') trackAppOpen();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Warm the card art while the player is still on the home and setup screens,
   // so the table opens with every image resident instead of decoding the deck a
@@ -251,11 +233,9 @@ function RootLayout() {
       <LanguageProvider>
         <CardBackProvider>
           <QueryClientProvider client={queryClient}>
-            <GuestModeProvider>
-              <AuthProvider>
-                <AppWithEntitlement />
-              </AuthProvider>
-            </GuestModeProvider>
+            <AuthProvider>
+              <AppWithEntitlement />
+            </AuthProvider>
           </QueryClientProvider>
         </CardBackProvider>
       </LanguageProvider>

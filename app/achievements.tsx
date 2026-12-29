@@ -11,6 +11,7 @@ import { useContentPadding } from '@shared/hooks/useContentPadding';
 import { t, tOr } from '@/shared/i18n';
 import { getApiUrl } from '@/shared/query-client';
 import { useLanguage } from '@shared/hooks/useLanguage';
+import GuestNotice from '@/components/GuestNotice';
 
 interface AchievementRow {
   id: string;
@@ -33,11 +34,12 @@ export default function AchievementsScreen() {
   const topPadding = Platform.OS === 'web' ? 67 : insets.top;
   const bottomPadding = Platform.OS === 'web' ? 34 : insets.bottom;
   const contentPadding = useContentPadding(24);
-  const { getToken } = useAuth();
+  const { getToken, isLoaded: authLoaded, isSignedIn } = useAuth();
   useLanguage();
 
   const { data, isLoading, error } = useQuery<AchievementsResponse>({
     queryKey: ['achievements'],
+    enabled: isSignedIn,
     queryFn: async () => {
       const token = await getToken();
       const baseUrl = getApiUrl();
@@ -63,20 +65,22 @@ export default function AchievementsScreen() {
         <Text style={styles.title}>{t('achievements.title')}</Text>
       </View>
 
+      {authLoaded && !isSignedIn && <GuestNotice />}
+
       {isLoading && (
         <View style={styles.centerContent}>
           <ActivityIndicator size="large" color={Colors.gold} />
         </View>
       )}
 
-      {error && !isLoading && (
+      {isSignedIn && error && !isLoading && (
         <View style={styles.centerContent}>
           <MaterialCommunityIcons name="alert-circle" size={48} color={Colors.dangerText} />
           <Text style={styles.errorText}>{t('achievements.loadError')}</Text>
         </View>
       )}
 
-      {data && (
+      {isSignedIn && data && (
         <>
           <View style={styles.summaryCard}>
             <MaterialCommunityIcons name="trophy" size={28} color={Colors.gold} />

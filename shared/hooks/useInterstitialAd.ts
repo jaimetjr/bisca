@@ -4,7 +4,9 @@ import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile
 import { reportAdLoadError, reportAdGiveUp } from '@shared/lib/ad-monitoring';
 import { createAdSlot } from '@shared/lib/ad-cache';
 import { adsReady } from '@shared/lib/ads-ready';
+import { canShowInterstitial, shouldPreloadInterstitial } from '@shared/lib/ad-grace';
 import { useRewards } from './useRewards';
+import { readGamesCompleted } from './useReviewPrompt';
 
 const AD_UNIT_ID = __DEV__
   ? TestIds.INTERSTITIAL
@@ -26,17 +28,29 @@ const slot = createAdSlot({
 /**
  * Keeps an interstitial loaded in the background and exposes showAd().
  * If isPremium is true or platform is web, showAd() is always a no-op.
+ * It also does nothing during a new player's first games (see ad-grace.ts).
  */
 export function useInterstitialAd(isPremium: boolean) {
   const enabled = !isPremium && Platform.OS !== 'web';
   const { consumeSkipPass } = useRewards();
 
   useEffect(() => {
-    if (enabled) slot.ensureLoaded();
+    if (!enabled) return;
+    void readGamesCompleted().then((games) => {
+      if (shouldPreloadInterstitial(games)) slot.ensureLoaded();
+    });
   }, [enabled]);
 
   const showAd = useCallback(async () => {
     if (!enabled) return;
+    // Before the skip pass, so a pass is never spent on an ad that would not
+    // have been shown.
+    const games = await readGamesCompleted();
+    if (!canShowInterstitial(games)) {
+      // "Play again" keeps this screen mounted, so the load on mount won't rerun.
+      if (shouldPreloadInterstitial(games)) slot.ensureLoaded();
+      return;
+    }
     // Honour any rewarded "skip pass" the user earned — non-P2W: this only
     // skips an interstitial, never alters gameplay or score.
     const skipped = await consumeSkipPass();

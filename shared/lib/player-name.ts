@@ -9,6 +9,11 @@ export function clampPlayerName(raw: string): string {
   return raw.trim().slice(0, PLAYER_NAME_MAX_LENGTH).trim();
 }
 
+/** A guest has to type a name before a match; an account already has one. */
+export function isNameMissing({ isLoggedIn, typedName }: { isLoggedIn: boolean; typedName: string }): boolean {
+  return !isLoggedIn && !clampPlayerName(typedName);
+}
+
 export interface PlayerNameInput {
   isLoggedIn: boolean;
   /** Full name from the profile, or null while it is still unknown. */

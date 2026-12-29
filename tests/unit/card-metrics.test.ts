@@ -451,21 +451,22 @@ describe('nextTableCorrection', () => {
       const { coachBanner: b } = computeCardMetrics({ width, height, reserveCoachBanner: true });
       expect(b.reserved, `${name}: reserva não bate com a caixa`)
         .toBe(b.height + CHROME.coachBannerMargin);
-      // padding 8 and border 1 per side, matching `styles.coachBanner`.
-      expect(b.height, `${name}: caixa não bate com as linhas`)
-        .toBe(b.lines * 17 + 2 * 8 + 2 * 1);
+      // The text and the 1dp border on each side have to fit inside the box.
+      expect(b.height, `${name}: o texto não cabe na caixa`)
+        .toBeGreaterThanOrEqual(b.lines * b.lineHeight + 2 * 1);
     }
   });
 
-  it('duas linhas onde cabe, uma onde não cabe', () => {
-    // The longest coach/review strings run to ~103 characters — two lines on any
-    // phone — so one line means an ellipsis mid-lesson. It is still the right
-    // answer on a 5" phone with a nav bar: at two lines the column comes out
-    // over the screen with the table and the hand already at their floors.
-    expect(computeCardMetrics({ width: 360, height: 568 }).coachBanner.lines).toBe(1);
-    for (const { name, width, height } of DEVICES.filter(d => d.height > 568)) {
-      expect(computeCardMetrics({ width, height }).coachBanner.lines, name).toBe(2);
-    }
+  it('duas linhas em todo aparelho, com letra menor onde falta altura', () => {
+    // One line cut most lessons mid-sentence on a short phone. The box there
+    // cannot grow, so the text shrinks to put two lines in the same height.
+    const tight = computeCardMetrics({ width: 360, height: 568 }).coachBanner;
+    const roomy = computeCardMetrics({ width: 390, height: 763 }).coachBanner;
+    expect(tight.lines).toBe(2);
+    expect(roomy.lines).toBe(2);
+    expect(tight.height).toBe(35);
+    expect(tight.fontSize).toBeLessThan(roomy.fontSize);
+    expect(tight.fontSize).toBeGreaterThanOrEqual(12);
   });
 
   it('ignora ruído de medição e respeita o teto', () => {

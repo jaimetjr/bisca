@@ -11,7 +11,6 @@ import { useSettings, AppSettings } from '@/shared/hooks/useSettings';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import type { AIDifficulty } from '@/shared/lib/types';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
 import { useEntitlement } from '@shared/hooks/useEntitlement';
 import DeleteAccountModal from '@/components/DeleteAccountModal';
 import { CARD_BACK_IMAGES } from '@/components/CardSprite';
@@ -36,10 +35,9 @@ export default function SettingsScreen() {
   const bottomPadding = Platform.OS === 'web' ? 34 : insets.bottom;
   const contentPadding = useContentPadding(24);
   const { settings, updateSettings } = useSettings();
-  const { changeLanguage } = useLanguage();
+  const { language, changeLanguage } = useLanguage();
   const { changeCardBack } = useCardBack();
-  const { signOut } = useAuth();
-  const { isGuest, disableGuestMode } = useGuestMode();
+  const { signOut, isSignedIn } = useAuth();
   const { isPremium, available, purchase, restore } = useEntitlement();
   const adPrivacy = useAdPrivacyOptions();
   const [signingOut, setSigningOut] = useState(false);
@@ -63,24 +61,18 @@ export default function SettingsScreen() {
 
   const handleSignOut = () => {
     Alert.alert(
-      isGuest ? t('settings.leaveGuestMode') : t('settings.signOut'),
-      isGuest
-        ? t('settings.leaveGuestModeMessage')
-        : t('settings.signOutMessage'),
+      t('settings.signOut'),
+      t('settings.signOutMessage'),
       [
         { text: t('settings.cancel'), style: 'cancel' },
         {
-          text: isGuest ? t('settings.leaveGuestModeConfirm') : t('settings.signOut'),
+          text: t('settings.signOut'),
           style: 'destructive',
           onPress: async () => {
             setSigningOut(true);
             try {
-              if (isGuest) {
-                await disableGuestMode();
-              } else {
-                await signOut();
-              }
-              router.replace('/(auth)/login');
+              await signOut();
+              router.dismissTo('/');
             } finally {
               setSigningOut(false);
             }
@@ -150,10 +142,10 @@ export default function SettingsScreen() {
             {SUPPORTED_LANGUAGE_CODES.map((code) => (
               <Pressable
                 key={code}
-                style={[styles.languageChip, settings.language === code && styles.languageChipActive]}
+                style={[styles.languageChip, language === code && styles.languageChipActive]}
                 onPress={() => { updateSettings({ language: code }); changeLanguage(code); }}
               >
-                <Text style={[styles.languageChipText, settings.language === code && styles.languageChipTextActive]}>
+                <Text style={[styles.languageChipText, language === code && styles.languageChipTextActive]}>
                   {LANGUAGE_LABELS[code] ?? code.toUpperCase()}
                 </Text>
               </Pressable>
@@ -208,7 +200,7 @@ export default function SettingsScreen() {
         {/* Account */}
         <Text style={styles.sectionHeader}>{t('settings.account')}</Text>
 
-        {!isGuest && (
+        {isSignedIn && (
           <Pressable
             style={({ pressed }) => [styles.accountBtn, pressed && { opacity: 0.75 }]}
             onPress={() => router.push('/profile')}
@@ -219,18 +211,32 @@ export default function SettingsScreen() {
           </Pressable>
         )}
 
-        <Pressable
-          style={({ pressed }) => [styles.signOutBtn, pressed && { opacity: 0.75 }, signingOut && { opacity: 0.5 }]}
-          onPress={handleSignOut}
-          disabled={signingOut}
-        >
-          <MaterialCommunityIcons name="logout" size={18} color={Colors.dangerText} />
-          <Text style={styles.signOutText}>
-            {isGuest ? t('settings.leaveGuestMode') : t('settings.signOut')}
-          </Text>
-        </Pressable>
+        {!isSignedIn && (
+          <Pressable
+            style={({ pressed }) => [styles.accountBtn, pressed && { opacity: 0.75 }]}
+            onPress={() => router.push('/(auth)/login')}
+            testID="settings-sign-in"
+          >
+            <MaterialCommunityIcons name="login" size={18} color={Colors.white} />
+            <Text style={styles.accountBtnText}>{t('auth.signIn')}</Text>
+            <MaterialCommunityIcons name="chevron-right" size={18} color={Colors.textSecondary} style={{ marginLeft: 'auto' }} />
+          </Pressable>
+        )}
 
-        {!isGuest && (
+        {isSignedIn && (
+          <Pressable
+            style={({ pressed }) => [styles.signOutBtn, pressed && { opacity: 0.75 }, signingOut && { opacity: 0.5 }]}
+            onPress={handleSignOut}
+            disabled={signingOut}
+          >
+            <MaterialCommunityIcons name="logout" size={18} color={Colors.dangerText} />
+            <Text style={styles.signOutText}>
+              {t('settings.signOut')}
+            </Text>
+          </Pressable>
+        )}
+
+        {isSignedIn && (
           <Pressable
             style={({ pressed }) => [styles.signOutBtn, pressed && { opacity: 0.75 }]}
             onPress={() => setDeleteVisible(true)}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolvePlayerName, clampPlayerName } from '../../shared/lib/player-name';
+import { resolvePlayerName, clampPlayerName, isNameMissing } from '../../shared/lib/player-name';
 import { PLAYER_NAME_MAX_LENGTH } from '../../shared/constants/game';
 
 const FALLBACK = 'Jogador';
@@ -20,6 +20,24 @@ describe('clampPlayerName', () => {
 
   it('devolve vazio para entrada só de espaços', () => {
     expect(clampPlayerName('   ')).toBe('');
+  });
+});
+
+describe('isNameMissing', () => {
+  it('exige nome do convidado', () => {
+    expect(isNameMissing({ isLoggedIn: false, typedName: '' })).toBe(true);
+  });
+
+  it('não aceita só espaços', () => {
+    expect(isNameMissing({ isLoggedIn: false, typedName: '   ' })).toBe(true);
+  });
+
+  it('libera o convidado que digitou um nome', () => {
+    expect(isNameMissing({ isLoggedIn: false, typedName: ' Zé ' })).toBe(false);
+  });
+
+  it('nunca cobra de quem está logado: o nome vem do perfil', () => {
+    expect(isNameMissing({ isLoggedIn: true, typedName: '' })).toBe(false);
   });
 });
 
