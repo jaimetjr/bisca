@@ -81,7 +81,12 @@ export default function SetupScreen() {
       } else {
         router.push({
           pathname: '/online-lobby',
-          params: { action: 'join', roomCode, playerName: resolvedName },
+          params: {
+            action: 'join',
+            roomCode,
+            playerName: resolvedName,
+            invitedVia: roomCode === invitedRoomCode ? 'link' : 'code',
+          },
         });
       }
     } else {

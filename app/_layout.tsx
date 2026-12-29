@@ -3,7 +3,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { Asset } from 'expo-asset';
-import { View, Platform } from 'react-native';
+import { AppState, View, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import { QueryClientProvider } from '@tanstack/react-query';
 import mobileAds, {
@@ -25,6 +25,7 @@ import { leaveAuth } from '@/shared/lib/leave-auth';
 import { shouldPreloadFullDeck } from '@/shared/lib/device-memory';
 import { ALL_CARD_ASSETS, CARD_BACK_IMAGES } from '@/components/CardSprite';
 import { resolveAdsReady } from '@/shared/lib/ads-ready';
+import { trackAppOpen } from '@/shared/lib/tracking';
 
 // Crash/error reporting. The DSN is a public identifier (safe to embed) and is
 // only set for EAS preview/production builds via eas.json — `enabled` keeps dev
@@ -177,6 +178,15 @@ function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+
+  // On every return to the front too: Android can keep the app alive for days.
+  useEffect(() => {
+    trackAppOpen();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') trackAppOpen();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Warm the card art while the player is still on the home and setup screens,
   // so the table opens with every image resident instead of decoding the deck a

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, serial, date, boolean, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, serial, date, boolean, uniqueIndex, index, jsonb, uuid } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -109,3 +109,23 @@ export const userQuestProgress = pgTable(
 );
 
 export type UserQuestProgress = typeof userQuestProgress.$inferSelect;
+
+// ─── App events ─────────────────────────────────────────────────────────────
+// What happens in the app, for our own numbers (see docs/tracking.md).
+// Deliberately not linked to `users`: `install_id` is a random id made on the
+// phone, and is null for `invite_opened`, which is counted on the server.
+export const appEvents = pgTable(
+  "app_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    installId: uuid("install_id"),
+    name: text("name").notNull(),
+    props: jsonb("props").notNull(),
+    appVersion: text("app_version"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    nameAtIdx: index("app_events_name_at_idx").on(t.name, t.at),
+    installIdx: index("app_events_install_idx").on(t.installId),
+  }),
+);

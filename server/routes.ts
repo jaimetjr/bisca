@@ -15,6 +15,7 @@ import { sendVerificationCode, sendPasswordResetCode } from './lib/email';
 import { joinPageHtml, roomGoneHtml, pickInviteLanguage } from './lib/join-page';
 import { getRoomStore } from './stores';
 import { createKeyedRateLimiter } from './lib/rate-limit';
+import { recordInviteOpened, saveEvents } from './lib/events';
 import {
   recordGameAndEvaluate,
   listUnlockedAchievementIds,
@@ -46,6 +47,9 @@ const loginEmailLimiter = createKeyedRateLimiter({ capacity: 8, refillPerMs: 8 /
 const registerIpLimiter = createKeyedRateLimiter({ capacity: 10, refillPerMs: 10 / (15 * 60_000) }); // per IP
 
 const resetIpLimiter = createKeyedRateLimiter({ capacity: 10, refillPerMs: 10 / (15 * 60_000) });    // per IP
+
+// Generous: phones on one mobile network can share an address.
+const eventsIpLimiter = createKeyedRateLimiter({ capacity: 120, refillPerMs: 120 / 60_000 });         // per IP
 
 // Change-password and delete-account both re-verify the current password;
 // without a cap a stolen JWT lets an attacker brute-force it with unlimited
@@ -430,6 +434,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     });
 
+    // No login: most players are guests, and events are not tied to accounts.
+    app.post("/api/events", async (req: Request, res: Response) => {
+      if (!eventsIpLimiter.take(clientIp(req))) {
+        res.status(429).json(TOO_MANY);
+        return;
+      }
+      try {
+        const ok = await saveEvents(req.body);
+        res.sendStatus(ok ? 204 : 400);
+      } catch (err) {
+        log.error({ err }, 'events not saved');
+        res.sendStatus(500);
+      }
+    });
+
     app.get("/api/rooms", async (_req, res) => {
         try {
             res.json(await getPublicRooms());
@@ -685,6 +704,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         log.error({ err, code }, 'invite page: room lookup failed');
         res.type('html').send(joinPageHtml(code, lang));
         return;
+      }
+
+      if (eventsIpLimiter.take(clientIp(req))) {
+        void recordInviteOpened(req.header('user-agent'), !!room);
       }
 
       if (!room) {

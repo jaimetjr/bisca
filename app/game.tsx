@@ -43,6 +43,7 @@ import { useAuth } from '@shared/hooks/useAuth';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEntitlement } from '@shared/hooks/useEntitlement';
 import { useInterstitialAd } from '@shared/hooks/useInterstitialAd';
+import { useGameTracking } from '@shared/hooks/useGameTracking';
 import { useReviewPrompt } from '@shared/hooks/useReviewPrompt';
 import { CardMetricsProvider, useComputedCardMetrics } from '@shared/hooks/useCardMetrics';
 import {
@@ -186,6 +187,7 @@ export default function GameScreen() {
   const { isPremium } = useEntitlement();
   const { showAd } = useInterstitialAd(isPremium);
   const { recordGameFinished } = useReviewPrompt();
+  useGameTracking(gameState, myId, isOnline ? 'online' : isPractice ? 'practice' : 'ai');
   const historySavedRef = useRef(false);
   const reviewPromptedRef = useRef(false);
   // Which seat led the previous game, so a rematch can pass the lead along

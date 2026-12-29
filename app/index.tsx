@@ -19,6 +19,7 @@ import { useAdsReady } from '@shared/hooks/useAdsReady';
 import { useTutorial } from '@shared/hooks/useTutorial';
 import { reportAdLoadError, reportAdGiveUp } from '@shared/lib/ad-monitoring';
 import { DEFAULT_SETTINGS } from '@shared/lib/settings';
+import { track } from '@shared/lib/tracking';
 
 /** Cap for the inline adaptive banner: tall enough for Google's larger creatives, short enough to keep the menu in view. */
 const BANNER_MAX_HEIGHT = 100;
@@ -83,7 +84,8 @@ export default function HomeScreen() {
     const startFirstGame = () =>
         router.push({ pathname: '/game', params: { mode: 'ai', difficulty: DEFAULT_SETTINGS.aiDifficulty, playerCount: '2', playerName: t('setup.defaultName') } });
 
-    const answerFirstRun = (next: () => void) => {
+    const answerFirstRun = (choice: 'knows' | 'new' | 'sign_in', next: () => void) => {
+        track({ name: 'first_choice', props: { choice } });
         next();
         void markSeen();
     };
@@ -113,9 +115,9 @@ export default function HomeScreen() {
     if (!seen) {
         return (
             <FirstRunQuestion
-                onKnowsGame={() => answerFirstRun(startFirstGame)}
-                onNewToGame={() => answerFirstRun(startPractice)}
-                onSignIn={() => answerFirstRun(() => openLogin('signin'))}
+                onKnowsGame={() => answerFirstRun('knows', startFirstGame)}
+                onNewToGame={() => answerFirstRun('new', startPractice)}
+                onSignIn={() => answerFirstRun('sign_in', () => openLogin('signin'))}
             />
         );
     }

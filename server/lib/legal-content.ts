@@ -6,7 +6,7 @@
 // runtime (this is what caused the landing-page ENOENT). Bundling the content
 // into the JS guarantees these pages always serve in production.
 
-import { MIN_SIGNUP_AGE } from '../../shared/constants/policy';
+import { EVENT_RETENTION_DAYS, MIN_SIGNUP_AGE } from '../../shared/constants/policy';
 
 // Who operates the app, for the privacy policy and terms.
 //
@@ -26,7 +26,7 @@ const COMPANY_ADDRESS = ''; // optional; omit while the sede is a private home
 
 const APP_NAME = 'Brisca';
 const CONTACT_EMAIL = 'contact@biscagame.com';
-const LAST_UPDATED = 'September 25, 2026';
+const LAST_UPDATED = 'December 28, 2026';
 
 // AdMob publisher id (from the ca-app-pub-9412542080032324/* ad unit IDs).
 // f08c47fec0942fa0 is Google's fixed certification-authority id.
@@ -112,6 +112,14 @@ export const PRIVACY_HTML = page('Privacy Policy', `
       containing your device model, operating system version, app version, IP address and a
       short trail of in-app actions leading up to the fault. We do not attach your account
       identifier to these reports.</li>
+    <li><strong>App usage</strong> (not in the European Economic Area or the United Kingdom):
+      the app creates a random number that stands for your installation and sends it with a
+      few events: the app was opened, your answer to the first question, a game was started,
+      finished or left, and an invite was shared or used. We do not link it to your name,
+      email, account or advertising ID.</li>
+    <li><strong>Invite links</strong>: when an invite page is opened, in any country, we add one
+      to a count. We store the time and whether the room still existed, and nothing about who
+      opened it.</li>
   </ul>
 
   <h2>Advertising and your consent</h2>
@@ -128,6 +136,9 @@ export const PRIVACY_HTML = page('Privacy Policy', `
     <li>To provide accounts, save progress, and enable online multiplayer.</li>
     <li>To verify age eligibility and secure your account.</li>
     <li>To display advertising, which supports the free version of the game.</li>
+    <li>To see where players get stuck or stop playing, so we can improve the game. App usage
+      events stay on our own server and are not shared with advertisers or analytics
+      companies.</li>
   </ul>
 
   <h2>Third-party services</h2>
@@ -143,7 +154,8 @@ export const PRIVACY_HTML = page('Privacy Policy', `
   </ul>
 
   <h2>Data retention & security</h2>
-  <p>Account and gameplay data is kept until you delete your account. Data is transmitted over
+  <p>Account and gameplay data is kept until you delete your account. App usage events are
+  deleted after ${EVENT_RETENTION_DAYS} days. Data is transmitted over
   encrypted HTTPS connections. Passwords are stored only as salted hashes, never in plain text.</p>
 
   <h2>Deleting your data</h2>
@@ -151,6 +163,9 @@ export const PRIVACY_HTML = page('Privacy Policy', `
   <strong>Settings → Delete Account</strong> inside the app. You may also email us at
   <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> to request deletion. See our
   <a href="/account-deletion">account deletion page</a> for details.</p>
+  <p>App usage events are not part of your account, so deleting the account does not remove
+  them. Clearing the app's data on your phone erases the random number, and new events are no
+  longer connected to the old ones.</p>
 
   <h2>Children</h2>
   <p>${APP_NAME} is not directed to children under ${MIN_SIGNUP_AGE}. We do not knowingly collect

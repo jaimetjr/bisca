@@ -13,3 +13,6 @@
  * declaration in Play Console.
  */
 export const MIN_SIGNUP_AGE = 13;
+
+/** How long app events are kept. The privacy policy states this number. */
+export const EVENT_RETENTION_DAYS = 365;
