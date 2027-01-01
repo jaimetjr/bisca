@@ -20,7 +20,14 @@ export interface AdSlotOptions {
   /** Builds a new ad request. Called once per load attempt. */
   create: () => AdLike;
   /** Event names differ per format (rewarded has its own LOADED). */
-  events: { loaded: string; closed: string; error: string; earned?: string };
+  events: {
+    loaded: string;
+    closed: string;
+    error: string;
+    earned?: string;
+    /** When given, an ad that has not opened OPEN_TIMEOUT_MS after show() is dropped. */
+    opened?: string;
+  };
   /** Resolves once consent is settled and the SDK is initialised; false = never load. */
   ready: Promise<boolean>;
   onLoadError?: (error: unknown) => void;
@@ -44,6 +51,8 @@ export interface AdSlot {
    * `onEarned` fires only on a full rewarded view.
    */
   show(onEarned?: () => void): Promise<boolean>;
+  /** Resolves when no ad is on screen: at once if none is, else when it closes. */
+  whenClosed(): Promise<void>;
   /** Called with the new isLoaded() value whenever it may have changed. */
   subscribe(listener: (loaded: boolean) => void): () => void;
 }
@@ -54,6 +63,8 @@ export const MAX_LOAD_RETRIES = 3;
 export const BASE_RETRY_DELAY_MS = 4000;
 /** Google expires a loaded full-screen ad after one hour; stay safely under it. */
 export const MAX_AD_AGE_MS = 55 * 60 * 1000;
+/** Android sends no event when a loaded ad fails to open; stop waiting after this. */
+export const OPEN_TIMEOUT_MS = 3000;
 
 export function createAdSlot(options: AdSlotOptions): AdSlot {
   const {
@@ -82,6 +93,8 @@ export function createAdSlot(options: AdSlotOptions): AdSlot {
   let waitingForReady = false;
   let earnedCallback: (() => void) | undefined;
   const listeners = new Set<(loaded: boolean) => void>();
+  let closeWaiters: (() => void)[] = [];
+  let openTimer: ReturnType<typeof setTimeout> | null = null;
 
   const fresh = () => loaded && now() - loadedAt < maxAgeMs;
   const notify = () => {
@@ -89,13 +102,21 @@ export function createAdSlot(options: AdSlotOptions): AdSlot {
     listeners.forEach((l) => l(value));
   };
 
+  function clearOpenTimer() {
+    if (openTimer) clearTimeout(openTimer);
+    openTimer = null;
+  }
+
   function drop() {
+    clearOpenTimer();
     unlisten.forEach((u) => u());
     unlisten = [];
     ad = null;
     loaded = false;
     loading = false;
     showing = false;
+    closeWaiters.forEach((resolve) => resolve());
+    closeWaiters = [];
   }
 
   function request() {
@@ -144,6 +165,7 @@ export function createAdSlot(options: AdSlotOptions): AdSlot {
         }, delay);
       }),
     );
+    if (events.opened) unlisten.push(next.addAdEventListener(events.opened, clearOpenTimer));
     if (events.earned) {
       unlisten.push(
         next.addAdEventListener(events.earned, () => {
@@ -193,6 +215,12 @@ export function createAdSlot(options: AdSlotOptions): AdSlot {
     // An ad can only be shown once: it is consumed from here on.
     loaded = false;
     showing = true;
+    if (events.opened) {
+      openTimer = setTimeout(() => {
+        drop();
+        request();
+      }, OPEN_TIMEOUT_MS);
+    }
     notify();
     try {
       await current.show();
@@ -210,6 +238,8 @@ export function createAdSlot(options: AdSlotOptions): AdSlot {
     ensureLoaded,
     isLoaded: fresh,
     show,
+    whenClosed: () =>
+      showing ? new Promise<void>((resolve) => closeWaiters.push(resolve)) : Promise.resolve(),
     subscribe(listener) {
       listeners.add(listener);
       return () => {

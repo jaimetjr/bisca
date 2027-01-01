@@ -185,7 +185,8 @@ export default function GameScreen() {
   const { getToken, isSignedIn } = useAuth();
   const queryClient = useQueryClient();
   const { isPremium } = useEntitlement();
-  const { showAd } = useInterstitialAd(isPremium);
+  const { showAd, whenAdClosed } = useInterstitialAd({ disabled: isPremium || isPractice });
+  const rematchPendingRef = useRef(false);
   const { recordGameFinished } = useReviewPrompt();
   useGameTracking(gameState, myId, isOnline ? 'online' : isPractice ? 'practice' : 'ai');
   const historySavedRef = useRef(false);
@@ -850,7 +851,14 @@ export default function GameScreen() {
               sendWsMessage({ type: 'rematch', playerName });
               return;
             }
-            showAd().then(() => initGame());
+            // The new match must not start behind the ad, and a second tap must
+            // not start it twice.
+            if (rematchPendingRef.current) return;
+            rematchPendingRef.current = true;
+            showAd().then(whenAdClosed).finally(() => {
+              rematchPendingRef.current = false;
+              initGame();
+            });
           }}
           onExit={() => {
             showAd().then(() => {
