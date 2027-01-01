@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   OPPONENTS,
   OPPONENT_TRAITS,
+  personaWeights,
   pickOpponents,
   toPersona,
 } from '../../shared/lib/brisca/opponents';
-import { NEUTRAL_WEIGHTS } from '../../shared/constants/game';
+import { NEUTRAL_TEAM_WEIGHTS, NEUTRAL_WEIGHTS, type EvalWeights } from '../../shared/constants/game';
 import { mulberry32 } from '../../shared/lib/rng';
 
 /**
@@ -105,5 +106,34 @@ describe('toPersona', () => {
     expect(toPersona(undefined)).toBeNull();
     expect(toPersona(null)).toBeNull();
     expect(toPersona(42)).toBeNull();
+  });
+});
+
+describe('1v1 and 2v2 values', () => {
+  const dials = (pick: (o: (typeof OPPONENTS)[number]) => EvalWeights) =>
+    Object.fromEntries(OPPONENTS.map(o => [o.id, [pick(o).trumpControlBonus, pick(o).handPotentialWeight]]));
+
+  it('leaves the 1v1 values alone', () => {
+    expect(NEUTRAL_WEIGHTS).toEqual({ trumpControlBonus: 4, handPotentialWeight: 0.5 });
+    expect(dials(o => o.weights)).toEqual({
+      pedro: [8, 0.5], nuno: [1.5, 0.5], maria: [4, 0.9],
+      beatriz: [4, 0.15], carlos: [8, 0.9], rosa: [1.5, 0.15],
+    });
+  });
+
+  it('pushes every dial the same way in 2v2 as in 1v1, so the personality stays', () => {
+    for (const o of OPPONENTS) {
+      for (const dial of ['trumpControlBonus', 'handPotentialWeight'] as const) {
+        expect(Math.sign(o.teamWeights[dial] - NEUTRAL_TEAM_WEIGHTS[dial]), `${o.id} ${dial}`)
+          .toBe(Math.sign(o.weights[dial] - NEUTRAL_WEIGHTS[dial]));
+      }
+    }
+  });
+
+  it('picks the 2v2 values only in a team game', () => {
+    for (const o of OPPONENTS) {
+      expect(personaWeights(o, false)).toBe(o.weights);
+      expect(personaWeights(o, true)).toBe(o.teamWeights);
+    }
   });
 });

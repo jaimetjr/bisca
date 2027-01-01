@@ -22,20 +22,20 @@ function card(suit: Suit, rank: Rank): Card {
   return { suit, rank, id: `${suit}-${rank}` };
 }
 
-function oneVsOne(): GameState {
+function oneVsOne(rng?: () => number): GameState {
   return createGameState([
     { id: 'ai', name: 'AI', isAI: true },
     { id: 'human', name: 'Human', isAI: false },
-  ]);
+  ], rng);
 }
 
-function twoVsTwo(): GameState {
+function twoVsTwo(rng?: () => number): GameState {
   return createGameState([
     { id: 'ai', name: 'AI', isAI: true, team: 1 },
     { id: 'o1', name: 'O1', isAI: true, team: 2 },
     { id: 'p2', name: 'P2', isAI: true, team: 1 },
     { id: 'o2', name: 'O2', isAI: true, team: 2 },
-  ]);
+  ], rng);
 }
 
 /** Advance a game by `plies` random legal moves, so tests see mid-hand states. */
@@ -113,7 +113,9 @@ describe('chooseAICard — depth-1 always completes', () => {
   }
 
   it('reaches at least depth 1 with a zero time budget (1v1 and 2v2)', () => {
-    for (const seed of [oneVsOne(), twoVsTwo()]) {
+    // Seeded deals: in 2v2 the partner rule can leave one card, and then there
+    // is nothing to search, so a random deal failed this now and then.
+    for (const seed of [oneVsOne(mulberry32(1)), twoVsTwo(mulberry32(1))]) {
       const state = advance(seed, 6, mulberry32(123));
       if (state.phase !== 'playing') continue;
       const id = state.players[state.currentPlayerIndex].id;
@@ -424,10 +426,14 @@ describe('chooseAICard — determinism', () => {
   });
 
   it('epsilon 1 always diverges from the top-ranked card', () => {
-    const state = advance(oneVsOne(), 4, mulberry32(17));
+    const state = advance(oneVsOne(mulberry32(1)), 4, mulberry32(17));
     const id = state.players[state.currentPlayerIndex].id;
-    const best = chooseAICard(state, id, 'hard', { rng: mulberry32(5), epsilon: 0 })!;
-    const noisy = chooseAICard(state, id, 'hard', { rng: mulberry32(5), epsilon: 1 })!;
+    // Frozen clock, as above: on a busy machine the two searches stopped at
+    // different depths and ranked the cards differently, which failed CI.
+    const pick = (epsilon: number) =>
+      chooseAICard(state, id, 'hard', { rng: mulberry32(5), epsilon, nowMs: () => 0 })!;
+    const best = pick(0);
+    const noisy = pick(1);
     expect(noisy.id).not.toBe(best.id);
   });
 });

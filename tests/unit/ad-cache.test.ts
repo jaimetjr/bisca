@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createAdSlot, MAX_AD_AGE_MS, type AdLike } from '@shared/lib/ad-cache';
+import { createAdSlot, MAX_AD_AGE_MS, OPEN_TIMEOUT_MS, type AdLike } from '@shared/lib/ad-cache';
 
 const EVENTS = { loaded: 'loaded', closed: 'closed', error: 'error', earned: 'earned' };
 
@@ -20,14 +20,14 @@ class FakeAd implements AdLike {
   }
 }
 
-function setup(ready: Promise<boolean> = Promise.resolve(true)) {
+function setup(ready: Promise<boolean> = Promise.resolve(true), extraEvents: { opened?: string } = {}) {
   const ads: FakeAd[] = [];
   let clock = 1_000_000;
   const onGiveUp = vi.fn();
   const onLoadError = vi.fn();
   const slot = createAdSlot({
     create: () => { const ad = new FakeAd(); ads.push(ad); return ad; },
-    events: EVENTS,
+    events: { ...EVENTS, ...extraEvents },
     ready,
     onGiveUp,
     onLoadError,
@@ -200,5 +200,78 @@ describe('ad-cache slot', () => {
     unsubscribe();
     last().fire('closed');
     expect(seen).toEqual([true, false]);
+  });
+
+  it('whenClosed waits for the ad on screen to close', async () => {
+    const { slot, last } = setup();
+    slot.ensureLoaded();
+    await flush();
+    last().fire('loaded');
+    await slot.show();
+    const closed = vi.fn();
+    void slot.whenClosed().then(closed);
+    await flush();
+    expect(closed).not.toHaveBeenCalled();
+    last().fire('closed');
+    await flush();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('whenClosed does not wait when no ad is on screen', async () => {
+    const { slot } = setup();
+    await expect(slot.whenClosed()).resolves.toBeUndefined();
+  });
+
+  it('whenClosed is released when the ad on screen errors', async () => {
+    const { slot, last } = setup();
+    slot.ensureLoaded();
+    await flush();
+    last().fire('loaded');
+    await slot.show();
+    const closed = vi.fn();
+    void slot.whenClosed().then(closed);
+    last().fire('error');
+    await flush();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  // Android reports nothing at all when a loaded ad fails to open.
+  it('gives up on an ad that never opens, and loads another', async () => {
+    const { slot, ads, last } = setup(undefined, { opened: 'opened' });
+    slot.ensureLoaded();
+    await flush();
+    last().fire('loaded');
+    await slot.show();
+    const closed = vi.fn();
+    void slot.whenClosed().then(closed);
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS);
+    await flush();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(ads).toHaveLength(2);
+  });
+
+  it('never times out an ad that did open, however long it is', async () => {
+    const { slot, ads, last } = setup(undefined, { opened: 'opened' });
+    slot.ensureLoaded();
+    await flush();
+    last().fire('loaded');
+    await slot.show();
+    last().fire('opened');
+    const closed = vi.fn();
+    void slot.whenClosed().then(closed);
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS * 100);
+    await flush();
+    expect(closed).not.toHaveBeenCalled();
+    expect(ads).toHaveLength(1);
+  });
+
+  it('has no open timeout when the slot does not name an opened event', async () => {
+    const { slot, ads, last } = setup(); // how the rewarded ad is set up
+    slot.ensureLoaded();
+    await flush();
+    last().fire('loaded');
+    await slot.show();
+    vi.advanceTimersByTime(OPEN_TIMEOUT_MS * 100);
+    expect(ads).toHaveLength(1);
   });
 });

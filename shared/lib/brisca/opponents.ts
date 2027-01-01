@@ -18,7 +18,7 @@
  * personas costs nothing in translation work.
  */
 
-import { EvalWeights, NEUTRAL_WEIGHTS } from '../../constants/game';
+import { EvalWeights, NEUTRAL_TEAM_WEIGHTS, NEUTRAL_WEIGHTS } from '../../constants/game';
 import { shuffleWith } from '../rng';
 
 /**
@@ -54,7 +54,10 @@ export interface OpponentPersona {
   /** MaterialCommunityIcons glyph name. */
   icon: string;
   color: string;
+  /** Values in 1v1. */
   weights: EvalWeights;
+  /** Values in 2v2: the same leanings around NEUTRAL_TEAM_WEIGHTS. */
+  teamWeights: EvalWeights;
 }
 
 /**
@@ -63,6 +66,10 @@ export interface OpponentPersona {
  * are tuned against the strength band in tests/unit/ai-persona.test.ts — a
  * persona that drifts out of that band needs its weight recalibrated, not the
  * test relaxed.
+ *
+ * `teamWeights` must keep every persona on Hard at 55% or more against the
+ * greedy bot in 2v2. Check a change with scripts/ai-benchmark.ts (2,000 deals);
+ * tests/unit/ai-team-strength.test.ts only catches a broken one.
  */
 export const OPPONENTS: readonly OpponentPersona[] = [
   {
@@ -73,6 +80,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     color: '#D4A843',
     // Prices a live trump well above its face value, so he sits on them.
     weights: { ...NEUTRAL_WEIGHTS, trumpControlBonus: 8 },
+    teamWeights: { ...NEUTRAL_TEAM_WEIGHTS, trumpControlBonus: 24 },
   },
   {
     id: 'nuno',
@@ -82,6 +90,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     color: '#8B1A1A',
     // Barely credits keeping a trump, so he cuts early and often.
     weights: { ...NEUTRAL_WEIGHTS, trumpControlBonus: 1.5 },
+    teamWeights: { ...NEUTRAL_TEAM_WEIGHTS, trumpControlBonus: 12 },
   },
   {
     id: 'maria',
@@ -91,6 +100,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     color: '#7B4FA8',
     // Trusts what her hand may still win, so she holds her good cards back.
     weights: { ...NEUTRAL_WEIGHTS, handPotentialWeight: 0.9 },
+    teamWeights: { ...NEUTRAL_TEAM_WEIGHTS, handPotentialWeight: 1.5 },
   },
   {
     id: 'beatriz',
@@ -100,6 +110,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     color: '#2E7D32',
     // Counts captured points and little else, so she cashes in early.
     weights: { ...NEUTRAL_WEIGHTS, handPotentialWeight: 0.15 },
+    teamWeights: { ...NEUTRAL_TEAM_WEIGHTS, handPotentialWeight: 0.85 },
   },
   // The two below move both dials at once. The dials interact — because
   // handPotentialWeight scales the whole hand term, trump bonus included, it
@@ -115,6 +126,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     icon: 'safe-square',
     color: '#1565C0',
     weights: { trumpControlBonus: 8, handPotentialWeight: 0.9 },
+    teamWeights: { trumpControlBonus: 24, handPotentialWeight: 1.4 },
   },
   {
     id: 'rosa',
@@ -123,6 +135,7 @@ export const OPPONENTS: readonly OpponentPersona[] = [
     icon: 'fire',
     color: '#C62828',
     weights: { trumpControlBonus: 1.5, handPotentialWeight: 0.15 },
+    teamWeights: { trumpControlBonus: 13, handPotentialWeight: 0.9 },
   },
 ];
 
@@ -132,6 +145,11 @@ export const OPPONENTS: readonly OpponentPersona[] = [
  */
 export function toPersona(id: unknown): OpponentPersona | null {
   return OPPONENTS.find(o => o.id === id) ?? null;
+}
+
+/** What this opponent values in the game being played. */
+export function personaWeights(persona: OpponentPersona, teamGame: boolean): EvalWeights {
+  return teamGame ? persona.teamWeights : persona.weights;
 }
 
 /**
