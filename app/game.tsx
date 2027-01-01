@@ -15,6 +15,7 @@ import {
   DEAL_ANIMATION_DURATION_MS,
   DEAL_ANIMATION_STAGGER_MS,
   DEAL_ANIMATION_TOTAL_MS,
+  AI_SEARCH_CONFIG,
   GAME_SPEED_MULTIPLIER,
 } from '@/shared/constants/game';
 import GameCard from '@/components/Card';
@@ -24,11 +25,11 @@ import ScoreBoard from '@/components/ScoreBoard';
 import TutorialModal from '@/components/Tutorial';
 import { getApiUrl } from '@/shared/query-client';
 import { t } from '@/shared/i18n';
-import { createGameState, playCard, completeTrick, nextStarter } from '@/shared/lib/brisca/engine';
+import { createGameState, playCard, completeTrick, isTeamGame, nextStarter } from '@/shared/lib/brisca/engine';
 import { GameState, Card, AIDifficulty } from '@/shared/lib/types';
 import { resultForPlayer } from '@/shared/lib/brisca/game-result';
 import { chooseAICard } from '@/shared/lib/brisca/ai';
-import { pickOpponents, toPersona } from '@/shared/lib/brisca/opponents';
+import { personaWeights, pickOpponents, toPersona } from '@/shared/lib/brisca/opponents';
 import { suggestPlay } from '@/shared/lib/brisca/coach';
 import { lessonForTrick, CoachLesson } from '@/shared/lib/brisca/trick-review';
 import { ServerMessage, ClientMessage } from '@/shared/lib/types/messages';
@@ -464,12 +465,23 @@ export default function GameScreen() {
 
     aiTimerRef.current = setTimeout(() => {
       const persona = toPersona(currentPlayer.personaId);
-      const card = chooseAICard(
-        gameState,
-        currentPlayer.id,
-        currentPlayer.difficulty ?? 'medium',
-        persona ? { weights: persona.weights } : {},
-      );
+      const level = currentPlayer.difficulty ?? 'medium';
+      const teamGame = isTeamGame(gameState.players);
+      const stats = __DEV__ ? { nodes: 0, depthReached: 0, elapsedMs: 0 } : undefined;
+      const startedAt = Date.now();
+      const card = chooseAICard(gameState, currentPlayer.id, level, {
+        ...(persona ? { weights: personaWeights(persona, teamGame) } : {}),
+        stats,
+      });
+      if (stats) {
+        // Depth 0 = only one sensible card, so nothing was searched.
+        console.log(
+          `[bot] ${teamGame ? '2v2' : '1v1'} ${level} ${currentPlayer.name} | ` +
+          `depth ${stats.depthReached}/${AI_SEARCH_CONFIG[level].maxTrickDepth} | ` +
+          `${Date.now() - startedAt} ms | ${stats.nodes} positions | ` +
+          `${currentPlayer.hand.length} cards in hand, ${gameState.deck.length} in deck`,
+        );
+      }
       if (card) setGameState(playCard(gameState, currentPlayer.id, card));
     }, delay);
 

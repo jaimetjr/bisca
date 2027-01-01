@@ -61,7 +61,7 @@ export const AI_DIFFICULTY_CONFIG = {
  * - `maxTrickDepth`: how many tricks ahead iterative deepening may reach.
  * - `epsilon`: chance of deliberately not taking the best-scoring card, so the
  *   bot is fallible rather than robotic. Easy is shallow *and* frequently
- *   wrong; hard is nearly always right.
+ *   wrong; hard never errs on purpose.
  * - `timeBudgetMs`: wall-clock cap per move. Hides inside the existing
  *   600–1000ms AI delay in app/game.tsx, so search never causes a visible
  *   stall — running out of budget just yields a shallower complete answer.
@@ -69,7 +69,7 @@ export const AI_DIFFICULTY_CONFIG = {
 export const AI_SEARCH_CONFIG = {
   easy:   { simulations: 1,  maxTrickDepth: 1, epsilon: 0.50, timeBudgetMs: 15 },
   medium: { simulations: 8,  maxTrickDepth: 2, epsilon: 0.15, timeBudgetMs: 50 },
-  hard:   { simulations: 20, maxTrickDepth: 4, epsilon: 0.03, timeBudgetMs: 120 },
+  hard:   { simulations: 20, maxTrickDepth: 4, epsilon: 0,    timeBudgetMs: 120 },
 } as const;
 
 // Cutoff evaluation: weight on hand potential relative to captured points.
@@ -101,10 +101,23 @@ export interface EvalWeights {
   handPotentialWeight: number;
 }
 
-/** The engine's long-standing values — the style-neutral baseline. */
+/** The engine's long-standing values — the style-neutral baseline. 1v1 only. */
 export const NEUTRAL_WEIGHTS: EvalWeights = {
   trumpControlBonus: 4,
   handPotentialWeight: AI_HAND_POTENTIAL_WEIGHT,
+};
+
+/**
+ * The same baseline for 2v2, where trumps must be priced much higher.
+ *
+ * With the 1v1 values a trump Ace is worth 11 once played but at most 7.5 in
+ * hand, so the bot cashes it in. 1v1 hides that by looking several tricks ahead;
+ * with four players the search often sees only the current trick, and Hard lost
+ * to a bot with one-trick rules. Measured with scripts/ai-benchmark.ts.
+ */
+export const NEUTRAL_TEAM_WEIGHTS: EvalWeights = {
+  trumpControlBonus: 16,
+  handPotentialWeight: 1,
 };
 
 // Game speed multipliers applied to TRICK_DISPLAY_MS
