@@ -1,15 +1,19 @@
 const baseConfig = require('./app.json');
 
-const plugins = baseConfig.expo.plugins
-  .filter((p) => p !== 'react-native-google-mobile-ads');
-
-plugins.push([
-  'react-native-google-mobile-ads',
-  {
-    androidAppId: process.env.ADMOB_APP_ID_ANDROID ?? '',
-    iosAppId: process.env.ADMOB_APP_ID_IOS ?? '',
-  },
-]);
+// The ad plugin is listed here only, never in app.json: with two entries the one
+// from app.json wins, and its ID ends up in the store build.
+// Without an app ID the ad library crashes on start, so fall back to Google's test IDs.
+const plugins = [
+  ...baseConfig.expo.plugins,
+  [
+    'react-native-google-mobile-ads',
+    {
+      androidAppId:
+        process.env.ADMOB_APP_ID_ANDROID || 'ca-app-pub-3940256099942544~3347511713',
+      iosAppId: process.env.ADMOB_APP_ID_IOS || 'ca-app-pub-3940256099942544~1458002511',
+    },
+  ],
+];
 
 module.exports = {
   ...baseConfig,
