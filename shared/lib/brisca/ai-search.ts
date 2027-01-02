@@ -1,8 +1,9 @@
 import { Card, GameState, Player, AIDifficulty } from '../types';
-import { AI_SEARCH_CONFIG, EvalWeights, NEUTRAL_WEIGHTS } from '../../constants/game';
-import { legalCards } from './engine';
+import { AI_SEARCH_CONFIG, EvalWeights, NEUTRAL_TEAM_WEIGHTS, NEUTRAL_WEIGHTS } from '../../constants/game';
+import { isTeamGame, legalCards } from './engine';
 import { chooseHeuristicCard } from './ai-heuristic';
 import { sampleDeal } from './ai-determinize';
+import { respectPartner } from './ai-partner';
 import {
   SimState,
   toSimState,
@@ -70,7 +71,7 @@ export interface SearchOptions {
   timeBudgetMs?: number;
   stats?: SearchStats;
   /**
-   * What this bot values, defaulting to NEUTRAL_WEIGHTS. Opponent personas pass
+   * What this bot values, defaulting to the neutral 1v1 or 2v2 set. Personas pass
    * their own to get a distinct style at unchanged strength.
    *
    * MUST stay one object for the whole search: both sides of a position are
@@ -287,7 +288,9 @@ export function chooseSearchCard(
   const rng = options.rng ?? Math.random;
   const now = options.nowMs ?? (() => Date.now());
 
-  const candidates = strictFollowSuit ? legalCards(state, playerId) : [...me.hand];
+  const candidates = respectPartner(
+    state, playerId, strictFollowSuit ? legalCards(state, playerId) : [...me.hand],
+  );
   if (candidates.length === 0) return null;
   if (candidates.length === 1) return candidates[0];
 
@@ -296,7 +299,8 @@ export function chooseSearchCard(
   const maxTrickDepth = options.maxTrickDepth ?? preset.maxTrickDepth;
   const timeBudgetMs = options.timeBudgetMs ?? preset.timeBudgetMs;
   const epsilon = options.epsilon ?? preset.epsilon;
-  const weights = options.weights ?? NEUTRAL_WEIGHTS;
+  const weights = options.weights ??
+    (isTeamGame(state.players) ? NEUTRAL_TEAM_WEIGHTS : NEUTRAL_WEIGHTS);
 
   const rootSide = sideOf(me, state.players);
   const deadline = now() + timeBudgetMs;

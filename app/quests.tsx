@@ -11,6 +11,7 @@ import { useContentPadding } from '@shared/hooks/useContentPadding';
 import { t, tOr } from '@/shared/i18n';
 import { getApiUrl } from '@/shared/query-client';
 import { useLanguage } from '@shared/hooks/useLanguage';
+import GuestNotice from '@/components/GuestNotice';
 
 interface QuestRow {
   id: string;
@@ -34,13 +35,14 @@ export default function QuestsScreen() {
   const topPadding = Platform.OS === 'web' ? 67 : insets.top;
   const bottomPadding = Platform.OS === 'web' ? 34 : insets.bottom;
   const contentPadding = useContentPadding(24);
-  const { getToken } = useAuth();
+  const { getToken, isLoaded: authLoaded, isSignedIn } = useAuth();
   const queryClient = useQueryClient();
   const [errorMsg, setErrorMsg] = useState('');
   useLanguage();
 
   const { data, isLoading, error } = useQuery<QuestsResponse>({
     queryKey: ['quests', 'today'],
+    enabled: isSignedIn,
     queryFn: async () => {
       const token = await getToken();
       const baseUrl = getApiUrl();
@@ -94,13 +96,15 @@ export default function QuestsScreen() {
         </View>
       </View>
 
+      {authLoaded && !isSignedIn && <GuestNotice />}
+
       {isLoading && (
         <View style={styles.centerContent}>
           <ActivityIndicator size="large" color={Colors.gold} />
         </View>
       )}
 
-      {error && !isLoading && (
+      {isSignedIn && error && !isLoading && (
         <View style={styles.centerContent}>
           <MaterialCommunityIcons name="alert-circle" size={48} color={Colors.dangerText} />
           <Text style={styles.errorText}>{t('quests.loadError')}</Text>
@@ -114,7 +118,7 @@ export default function QuestsScreen() {
         </View>
       )}
 
-      {data && (
+      {isSignedIn && data && (
         <ScrollView showsVerticalScrollIndicator={false}>
           {data.quests.length === 0 ? (
             <Text style={styles.emptyText}>{t('quests.empty')}</Text>

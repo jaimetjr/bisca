@@ -3,32 +3,34 @@ import { View, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Colors from '@/shared/constants/colors';
 import { useAuth } from '@shared/hooks/useAuth';
-import { useGuestMode } from '@shared/hooks/useGuestMode';
+import { markFirstRunDone } from '@shared/hooks/useTutorial';
 import { storePendingInvite } from '@/shared/lib/pending-invite';
 
 // Deep-link entry for shared invites — bisca:///join?code=X today, https App
 // Links later (see docs/superpowers/specs/2026-07-17-share-invite-links-design.md).
-// A user who can play goes straight to setup with the join tab preselected and
-// the code prefilled. A user who must authenticate first gets bounced to login
-// by AuthGuard — we park the code so AuthGuard can resume the invite afterward.
+// The recipient goes straight to setup with the join tab preselected and the code
+// prefilled; no account needed. The one exception is someone signed in with an
+// unverified email: AuthGuard sends them to verification, so we park the code and
+// it is resumed afterward (shared/lib/leave-auth.ts).
 export default function JoinRedirect() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const { isLoaded: authLoaded, isSignedIn, emailVerified } = useAuth();
-  const { isLoaded: guestLoaded, isGuest } = useGuestMode();
 
   useEffect(() => {
-    if (!authLoaded || !guestLoaded) return;
+    if (!authLoaded) return;
     const normalized = (code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9]{4,6}$/.test(normalized)) {
       router.replace('/');
       return;
     }
-    if ((isSignedIn && emailVerified) || isGuest) {
-      router.replace({ pathname: '/setup', params: { mode: 'online', roomCode: normalized } });
-    } else {
+    // They came to play with a friend: don't quiz them about the rules later.
+    void markFirstRunDone();
+    if (isSignedIn && !emailVerified) {
       void storePendingInvite(normalized);
+    } else {
+      router.replace({ pathname: '/setup', params: { mode: 'online', roomCode: normalized } });
     }
-  }, [code, authLoaded, guestLoaded, isSignedIn, emailVerified, isGuest]);
+  }, [code, authLoaded, isSignedIn, emailVerified]);
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.backgroundDark, alignItems: 'center', justifyContent: 'center' }}>

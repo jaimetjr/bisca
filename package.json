@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:slow": "cross-env RUN_SLOW_TESTS=1 vitest run tests/unit/ai-ladder.test.ts",
+    "test:slow": "cross-env RUN_SLOW_TESTS=1 vitest run tests/unit/ai-ladder.test.ts tests/unit/ai-team-strength.test.ts",
     "test:load": "npx artillery run tests/load/ws-scenario.yml",
     "android": "expo run:android",
     "ios": "expo run:ios"
@@ -39,6 +39,7 @@
     "expo": "~54.0.0",
     "expo-asset": "~12.0.13",
     "expo-blur": "~15.0.8",
+    "expo-build-properties": "~1.0.10",
     "expo-constants": "~18.0.13",
     "expo-dev-client": "~6.0.20",
     "expo-font": "~14.0.11",

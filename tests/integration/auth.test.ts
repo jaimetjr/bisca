@@ -6,6 +6,8 @@ import { startTestServer, closeServer } from './helpers';
 import { signAuthToken, verifyAuthToken } from '../../server/lib/auth';
 import { verifyCode } from '../../server/lib/auth-codes';
 import { isPasswordPwned } from '../../server/lib/password-policy';
+import { sendPasswordResetCode } from '../../server/lib/email';
+import { db } from '../../server/db';
 
 // requireAuth/signAuthToken need a secret; set one before the auth module reads it.
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'test-jwt-secret-at-least-16-chars';
@@ -249,25 +251,58 @@ describe('POST /api/auth/request-password-reset', () => {
     expect(res.status).toBe(400);
   });
 
-  it('returns a generic 200 for an unknown email (no enumeration)', async () => {
+  /** Makes the next account lookup find someone. */
+  const accountExists = () => {
+    const chain: Record<string, unknown> = {
+      from: () => chain,
+      where: () => chain,
+      limit: () => Promise.resolve([{ id: 'user-1' }]),
+    };
+    vi.mocked(db.select).mockReturnValueOnce(chain as never);
+  };
+
+  it('says so when no account uses the email, and sends nothing', async () => {
+    vi.mocked(sendPasswordResetCode).mockClear();
     const res = await request(server).post('/api/auth/request-password-reset').send({ email: 'unknown@example.com' });
-    expect(res.status).toBe(200);
-    expect(res.body.ok).toBe(true);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('user_not_found');
+    expect(sendPasswordResetCode).not.toHaveBeenCalled();
   });
 
-  // Checked before the account lookup, so a 429 says nothing about whether the
-  // email has an account (the DB mock returns none here).
+  it('sends the code when the account exists', async () => {
+    vi.mocked(sendPasswordResetCode).mockClear();
+    accountExists();
+    const res = await request(server).post('/api/auth/request-password-reset').send({ email: 'known@example.com' });
+    expect(res.status).toBe(200);
+    expect(sendPasswordResetCode).toHaveBeenCalledWith('known@example.com', '123456');
+  });
+
+  it('does not claim success when the email could not be sent', async () => {
+    accountExists();
+    vi.mocked(sendPasswordResetCode).mockRejectedValueOnce(new Error('Failed to send email'));
+    const res = await request(server).post('/api/auth/request-password-reset').send({ email: 'unlucky@example.com' });
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBe('server_error');
+  });
+
+  it('stops one address from testing a list of emails', async () => {
+    const ask = (n: number) => request(server).post('/api/auth/request-password-reset')
+      .set('x-forwarded-for', '203.0.113.7').send({ email: `probe${n}@example.com` });
+    for (let i = 0; i < 10; i++) expect((await ask(i)).status).toBe(404);
+    expect((await ask(10)).status).toBe(429);
+  });
+
   it('says so once the limit is hit, even for an unknown email', async () => {
     const ask = (email: string) =>
-      request(server).post('/api/auth/request-password-reset').send({ email });
+      request(server).post('/api/auth/request-password-reset').set('x-forwarded-for', '203.0.113.8').send({ email });
     for (let i = 0; i < 5; i++) {
-      expect((await ask('limited@example.com')).status).toBe(200);
+      expect((await ask('limited@example.com')).status).toBe(404);
     }
     const res = await ask('Limited@Example.com');
     expect(res.status).toBe(429);
     expect(res.body.code).toBe('too_many_requests');
     // Another email keeps its own budget.
-    expect((await ask('other@example.com')).status).toBe(200);
+    expect((await ask('other@example.com')).status).toBe(404);
   });
 });
 

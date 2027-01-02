@@ -29,11 +29,13 @@ match history/stats/quests/achievements; AdMob uses the advertising ID.
 | Type | Collected | Shared | Purpose |
 |---|---|---|---|
 | In-app actions / game progress (match history, stats, quests, achievements) | Yes | No | App functionality, personalization |
+| App interactions (app opened, game started/finished/left, invite shared/used), outside the EEA/UK | Yes | No | Analytics |
 
 ### Device or other IDs
 | Type | Collected | Shared | Purpose |
 |---|---|---|---|
 | Advertising ID (via Google AdMob) | Yes | Yes (with Google) | Advertising / marketing |
+| Random installation ID, outside the EEA/UK | Yes | No | Analytics |
 
 Notes:
 - **Account data (email/name/DOB)** is collected only when a user registers.
@@ -42,6 +44,12 @@ Notes:
   and measure ads, and to personalise them where the player's consent allows
   (EEA/UK: UMP consent form). In the Data Safety "shared" sense, this goes to
   Google.
+- **Installation ID** is a random number the app creates. Google's form counts it as
+  "Device or other IDs". It goes only to our own server and is not linked to an account.
+  There is no switch to turn it off, so mark both Analytics rows as **required**, not
+  optional. The form has no per-country answer: declare it for everyone.
+- Publish the updated privacy policy and this form **before** the release that sends
+  events (1.5.0).
 - We do **not** collect location, contacts, photos, messages, audio, files, or
   precise identifiers beyond the above.
 

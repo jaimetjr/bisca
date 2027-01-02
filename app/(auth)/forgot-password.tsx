@@ -23,18 +23,19 @@ export default function ForgotPasswordScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [noAccount, setNoAccount] = useState(false);
 
   const handleRequest = async () => {
     setLoading(true);
     setErrorMsg('');
+    setNoAccount(false);
     try {
       const result = await requestPasswordReset(email.trim());
       if (!result.ok) {
         setErrorMsg(result.error);
+        setNoAccount(result.code === 'user_not_found');
         return;
       }
-      // Server responds generically whether or not the email exists — advance
-      // to the reset step regardless so we don't reveal which emails exist.
       setStep('reset');
     } finally {
       setLoading(false);
@@ -135,6 +136,16 @@ export default function ForgotPasswordScreen() {
         </Pressable>
       )}
 
+      {noAccount && (
+        <Pressable
+          style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.85 }]}
+          onPress={() => router.replace({ pathname: '/(auth)/login', params: { mode: 'signup' } })}
+          testID="create-account-btn"
+        >
+          <Text style={styles.secondaryBtnText}>{t('auth.createAccount')}</Text>
+        </Pressable>
+      )}
+
       <Pressable onPress={() => router.replace('/(auth)/login')}>
         <Text style={styles.mutedLink}>{t('auth.backToSignIn')}</Text>
       </Pressable>
@@ -170,6 +181,11 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   primaryBtnText: { fontSize: 16, fontFamily: 'Inter_700Bold', color: Colors.textDark },
+  secondaryBtn: {
+    borderRadius: 12, paddingVertical: 15, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: Colors.gold,
+  },
+  secondaryBtnText: { fontSize: 16, fontFamily: 'Inter_700Bold', color: Colors.gold },
   mutedLink: { color: Colors.textSecondary, fontSize: 13, fontFamily: 'Inter_400Regular', textAlign: 'center' },
   errorText: { color: Colors.dangerText, fontSize: 13, fontFamily: 'Inter_400Regular', textAlign: 'center' },
 });

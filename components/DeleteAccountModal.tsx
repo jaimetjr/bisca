@@ -48,10 +48,10 @@ export default function DeleteAccountModal({ visible, onClose }: DeleteAccountMo
         setError(friendlyApiError(data));
         return;
       }
-      // Account gone — clear the local session and return to login.
+      // Account gone — clear the local session and carry on as a guest.
       await signOut();
       onClose();
-      router.replace('/(auth)/login');
+      router.dismissTo('/');
     } catch {
       setError(t('settings.deleteAccountError'));
     } finally {

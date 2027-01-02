@@ -8,6 +8,7 @@ import helmet from "helmet";
 import pinoHttp from "pino-http";
 import { registerRoutes } from "./routes";
 import { deleteExpiredCodes } from "./lib/auth-codes";
+import { deleteOldEvents } from "./lib/events";
 import { logger } from "./lib/logger";
 import { assertSecretsConfigured } from "./lib/secrets";
 import {
@@ -241,7 +242,8 @@ function setupLegalPages(app: express.Application) {
 
   setupErrorHandler(app);
 
-  // Periodically purge expired one-time auth codes (email verify / reset).
+  // Periodically purge expired one-time auth codes (email verify / reset) and
+  // app events past the age the privacy policy promises.
   // unref() so this timer never keeps the process alive on shutdown.
   const AUTH_CODE_GC_INTERVAL_MS = 60 * 60 * 1000; // hourly
   const authCodeGc = setInterval(() => {
@@ -250,6 +252,11 @@ function setupLegalPages(app: express.Application) {
         if (removed > 0) log.debug({ removed }, 'purged expired auth codes');
       })
       .catch((err) => log.error({ err }, 'auth code GC failed'));
+    deleteOldEvents()
+      .then((removed) => {
+        if (removed > 0) log.debug({ removed }, 'purged old app events');
+      })
+      .catch((err) => log.error({ err }, 'app events GC failed'));
   }, AUTH_CODE_GC_INTERVAL_MS);
   // unref so this timer never keeps the process alive on shutdown. Cast because
   // the Expo/RN tsconfig surfaces the DOM setInterval (returns number); at

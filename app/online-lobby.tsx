@@ -17,6 +17,7 @@ import {
 import type { ServerMessage, ClientMessage, RoomPlayerInfo } from '@/shared/lib/types/messages';
 import { wsErrorText } from '@/shared/lib/api-errors';
 import { getAppVersion } from '@/shared/lib/app-version';
+import { track } from '@/shared/lib/tracking';
 import { storeGameWs, takeGameWs } from '@/shared/ws-store';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import { nextReconnectDelay } from '@/shared/lib/reconnect-backoff';
@@ -30,6 +31,8 @@ export default function OnlineLobbyScreen() {
     playerCount?: string;
     playerName: string;
     roomCode?: string;
+    /** Set when a friend's link or code led here, not the public room list. */
+    invitedVia?: 'link' | 'code';
     isPublic?: string;
     lobbyState?: string;
   }>();
@@ -103,10 +106,12 @@ export default function OnlineLobbyScreen() {
     // scheme URL is not linkified by mail clients and dead-ends without the app.
     const link = `${getApiUrl()}join/${roomId}`;
     try {
-      await Share.share({
+      const { action } = await Share.share({
         message: `${t('lobby.shareMessage', { code: roomId })}\n${link}`,
         title: t('lobby.shareInvite'),
       });
+      // Android always answers "shared", even when the sheet was just closed.
+      if (action !== Share.dismissedAction) track({ name: 'invite_shared', props: {} });
     } catch {
       // Some iOS versions reject rather than resolve when the sheet is
       // dismissed. Nothing to recover — the code is on screen either way.
@@ -214,6 +219,9 @@ export default function OnlineLobbyScreen() {
                 hostIdRef.current = data.hostId;
               }
               setStatus('waiting');
+              if (params.invitedVia && !everJoinedRef.current) {
+                track({ name: 'invite_joined', props: { via: params.invitedVia } });
+              }
               everJoinedRef.current = true;
               reconnectAttemptRef.current = 0;
               disconnectedAtRef.current = null;
